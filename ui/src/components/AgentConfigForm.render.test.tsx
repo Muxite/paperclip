@@ -793,6 +793,25 @@ describe("AgentConfigForm environment selector", () => {
     expect(result.container.textContent).not.toContain("Upgrade runner");
   });
 
+  // automax patch: a saved Paperclip Runner agent can go back to Legacy.
+  it.each([
+    [{ provider: "codex", model: "gpt-5.4" }, true],
+    [{ provider: "acpx", acpxAgent: "claude" }, true],
+    [{ provider: "acpx", acpxAgent: "antigravity" }, false],
+  ])("automax: offers Switch to Legacy for runner config %j: %s", async (adapterConfig, offered) => {
+    (globalThis as { __AUTOMAX_PATCH__?: boolean }).__AUTOMAX_PATCH__ = true;
+    try {
+      const result = await renderForm([], { adapterType: "paperclip_runner", adapterConfig });
+      roots.push(result.root);
+      expect(result.container.textContent?.includes("Switch to Legacy")).toBe(offered);
+      if (!offered) return;
+      await clickByText(result.container, "Switch to Legacy");
+      expect(result.onSave).toHaveBeenLastCalledWith(expect.objectContaining({ runner: "legacy" }));
+    } finally {
+      delete (globalThis as { __AUTOMAX_PATCH__?: boolean }).__AUTOMAX_PATCH__;
+    }
+  });
+
   it("includes an uncommitted environment variable draft in an upgrade", async () => {
     mockAdaptersApi.list.mockResolvedValueOnce([{ type: "codex_local", supportedRunners: ["legacy", "paperclip"], defaultRunner: "paperclip" }]);
     const result = await renderForm([], { adapterConfig: { model: "gpt-5.4" } }, { environmentVariablesPlacement: "configuration" });

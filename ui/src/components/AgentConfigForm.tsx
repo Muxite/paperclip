@@ -1,4 +1,5 @@
 import { environmentSupportsLoginPty } from "@paperclipai/shared";
+import { runnerSwitchable } from "@/automax/runner";
 import { matchesAdapterLoginTarget, useAdapterLoginCancellation } from "./useAdapterLoginCancellation";
 import { ACCOUNT_BOUND_MODEL_DISCOVERY_QUERY_OPTIONS, isAccountBoundAcpxAgent } from "@/lib/native-model-catalog";
 import { useConnectionModels } from "./ai-connections/useConnectionModels";
@@ -955,6 +956,26 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
     && adapterType === props.agent.adapterType
     && !(runnerDiscoveryView.kind === "error")
     && (runnerAvailability?.defaultRunner === "paperclip" || canQualifyRunnerUpgrade);
+  // automax patch: allow going back from Paperclip Runner to the Legacy runner.
+  const [runnerDowngrade, setRunnerDowngrade] = useState<{ agentId: string; status: "pending" | "failed"; error?: string } | null>(null);
+  const currentRunnerDowngrade = !isCreate && runnerDowngrade?.agentId === props.agent.id ? runnerDowngrade : null;
+  const showRunnerDowngrade = !isCreate && props.agent.adapterType === "paperclip_runner"
+    && adapterType === props.agent.adapterType && runnerSwitchable(harnessType);
+  const downgradeRunner = async () => {
+    if (isCreate || currentRunnerDowngrade?.status === "pending") return;
+    const agentId = props.agent.id;
+    setRunnerDowngrade({ agentId, status: "pending" });
+    try {
+      const flushedEnv = flushEnvironmentDraft();
+      const nextOverlay = flushedEnv ? { ...overlay, adapterConfig: { ...overlay.adapterConfig, env: flushedEnv } } : overlay;
+      await props.onSave({ ...buildAgentUpdatePatch(props.agent, nextOverlay), runner: "legacy" });
+      setRunnerDowngrade(current => current?.agentId === agentId ? null : current);
+    } catch (error) {
+      setRunnerDowngrade(current => current?.agentId === agentId ? {
+        agentId, status: "failed", error: error instanceof Error ? error.message : "Could not switch this agent to the Legacy runner.",
+      } : current);
+    }
+  };
   const upgradeRunner = async () => {
     if (isCreate || runnerUpgradePending || upgradeEnvironmentChanged) return;
     const agentId = props.agent.id;
@@ -1653,6 +1674,22 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
         </div>
       ) : null}
       {runnerUpgraded ? <p role="status" className="text-sm text-muted-foreground">Upgraded to Paperclip Runner.</p> : null}
+      {showRunnerDowngrade ? (
+        <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-4" data-automax="runner-downgrade">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-sm font-medium">Runner: Paperclip Runner</p>
+              <p className="text-sm text-muted-foreground">Switch back to the Legacy runner, which runs the CLI directly. New sessions start fresh; past runs stay available.</p>
+              {isDirty ? <p className="text-xs text-muted-foreground">Your unsaved changes will be included.</p> : null}
+            </div>
+            <Button size="sm" variant="outline" className="self-end sm:self-auto" onClick={downgradeRunner} disabled={currentRunnerDowngrade?.status === "pending" || (!isCreate && props.isSaving)}>
+              {currentRunnerDowngrade?.status === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
+              {currentRunnerDowngrade?.status === "pending" ? "Switching…" : "Switch to Legacy"}
+            </Button>
+          </div>
+          {currentRunnerDowngrade?.error ? <p role="alert" className="text-sm text-destructive">{currentRunnerDowngrade.error}</p> : null}
+        </div>
+      ) : null}
       {adapterType === "paperclip_runner" && upgradeWarnings.length > 0 ? (
         <div role="status" className="space-y-1 rounded-lg border border-border bg-muted/30 p-4">
           {upgradeWarnings.map(warning => <p key={warning.field} className="text-sm text-muted-foreground">{warning.message}</p>)}

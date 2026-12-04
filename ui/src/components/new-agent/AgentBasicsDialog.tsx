@@ -1,4 +1,5 @@
 import { useCompany } from "@/context/CompanyContext";
+import { automaxDefaultRunner, runnerSwitchable, splitAutomaxAdapters } from "@/automax/runner";
 import { PAPERCLIP_RUNNER_ACPX_PROFILES } from "@paperclipai/adapter-utils";
 import { useAgentAppearanceDraft } from "@/hooks/useAgentAppearanceDraft";
 import { AdapterMark } from "../AdapterMark";
@@ -145,7 +146,7 @@ export function AgentBasicsDialog({
       const hostedCursor = cloud && adapterType === "cursor_cloud";
       const nextAdapter = hostedCursor || ["openai_dot", "copilot_runtime", "antigravity_runtime", "kimi_runtime"].includes(adapterType) ? "paperclip_runner" : adapterType;
       const nextProvider = hostedCursor ? "cursor_cloud" : adapterType === "kimi_runtime" ? "kimi" : adapterType === "antigravity_runtime" ? "antigravity" : adapterType === "copilot_runtime" ? "copilot" : adapterType === "openai_dot" ? "openai_dot" : adapterType === "paperclip_runner" ? runnerProvider : "codex";
-      const nextRunner = hostedCursor ? "paperclip" as const : "auto" as const;
+      const nextRunner = hostedCursor ? "paperclip" as const : runnerSwitchable(nextAdapter) ? automaxDefaultRunner() : "auto" as const;
       // Pending providers can show setup while the saved name-only draft stays held.
       const pendingAntigravity = nextProvider === "antigravity" && !antigravityQualified;
       if (step === "adapter" || (!creatingRecord && agent.name !== name.trim())) {
@@ -276,8 +277,9 @@ export function AgentBasicsDialog({
                     retrying={adaptersView.isFetching}
                   />
                 ) : null}
-                <div className={cn("grid grid-cols-2 gap-3", choices.length !== 4 && "sm:grid-cols-3")}>
-                  {choices.map((adapter) => {
+                {(() => {
+                  // automax patch: our adapters first, the rest folded away.
+                  const renderChoice = (adapter: (typeof choices)[number]) => {
                     const display = getAdapterDisplay(adapter.type);
                     return (
                       <label
@@ -314,8 +316,20 @@ export function AgentBasicsDialog({
                         </span>
                       </label>
                     );
-                  })}
-                </div>
+                  };
+                  const { ours, others } = splitAutomaxAdapters(choices);
+                  const grid = (items: typeof choices) => (
+                    <div className={cn("grid grid-cols-2 gap-3", items.length !== 4 && "sm:grid-cols-3")}>{items.map(renderChoice)}</div>
+                  );
+                  if (!ours.length) return grid(choices);
+                  return <>
+                    {grid(ours)}
+                    {others.length > 0 && <details className="space-y-3" open={others.some(adapter => adapter.type === adapterType)}>
+                      <summary className="cursor-pointer text-sm text-muted-foreground">More adapters ({others.length})</summary>
+                      {grid(others)}
+                    </details>}
+                  </>;
+                })()}
                 {experimentalRunnerAvailable && <details className="space-y-3">
                   <summary className="cursor-pointer text-sm text-muted-foreground">Advanced</summary>
                   <div className="space-y-2">
