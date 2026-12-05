@@ -11,4 +11,6 @@ Rebase onto a new release:
 
     git fetch origin --tags && git rebase --onto vNEW v2026.1202.0 automax
 
-Deploy (UI only, no restart): `~/projects/automax/scripts/paperclip-ui-deploy`.
+Deploy: `~/projects/automax/scripts/paperclip-deploy`. It swaps the UI, overlays only the
+shared/server files changed since the base tag on the npm install, and restarts Paperclip once no
+agent run is active. `--rollback` restores upstream files.
