@@ -1,6 +1,7 @@
 import type { AgentAppearance, CharacterPaletteId, CharacterState } from "../agent-appearance.js";
 import { definitionOf, sampleDefinition, type Definition, type Sample } from "./model.js";
 import { CAP_V1_COLORS } from "./palette-tokens.js";
+import { AUTOMAX_COLORS } from "../automax-appearance.js";
 import { PAPERCLIP_CHARACTER } from "./character.js";
 
 /**
@@ -10,8 +11,10 @@ import { PAPERCLIP_CHARACTER } from "./character.js";
  * portraits override them per render.
  */
 export function characterDefinition(appearance: AgentAppearance, muted = false): Definition {
-  const colors = CAP_V1_COLORS[(muted ? "muted-dream" : appearance.paletteId) as CharacterPaletteId];
-  const character = { ...PAPERCLIP_CHARACTER.character, id: "paperclip-cap-v1", name: "Agent", color: colors.a, color2: colors.b, followCursor: true, followRotation: true };
+  const id = (muted ? "muted-dream" : appearance.paletteId) as CharacterPaletteId;
+  const colors = (CAP_V1_COLORS as Record<string, { a: string; b: string }>)[id] ?? AUTOMAX_COLORS[id as keyof typeof AUTOMAX_COLORS]; // automax patch
+  const character = { ...PAPERCLIP_CHARACTER.character, id: "paperclip-cap-v1", name: "Agent", color: colors.a, color2: colors.b, followCursor: true, followRotation: true,
+    ...(appearance.shape ? { shape: appearance.shape } : {}) }; // automax patch: selectable shape
   const definition = definitionOf({ version: 1, name: "Paperclip", characters: [character], expressions: PAPERCLIP_CHARACTER.expressions, animations: PAPERCLIP_CHARACTER.animations }, character);
   for (const animation of definition.animations) if (animation.id === "happy") animation.loop = false;
   return definition;

@@ -1,5 +1,6 @@
-import { environmentSupportsLoginPty } from "@paperclipai/shared";
+import { environmentSupportsLoginPty, resolveAgentAppearance } from "@paperclipai/shared";
 import { runnerSwitchable } from "@/automax/runner";
+import { AppearancePicker } from "@/automax/AppearancePicker";
 import { matchesAdapterLoginTarget, useAdapterLoginCancellation } from "./useAdapterLoginCancellation";
 import { ACCOUNT_BOUND_MODEL_DISCOVERY_QUERY_OPTIONS, isAccountBoundAcpxAgent } from "@/lib/native-model-catalog";
 import { useConnectionModels } from "./ai-connections/useConnectionModels";
@@ -1736,6 +1737,14 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
                 immediate
                 className={inputClass}
                 placeholder="e.g. VP of Engineering"
+              />
+            </Field>
+            {/* automax patch: selectable shape and colours */}
+            <Field label="Appearance" hint="Body shape and colours of this agent's character.">
+              <AppearancePicker
+                value={eff("identity", "appearance", resolveAgentAppearance(props.agent.appearance, props.agent.id))}
+                onChange={(next) => mark("identity", "appearance", next)}
+                name={props.agent.name}
               />
             </Field>
             <Field label="Reports to" hint={help.reportsTo}>

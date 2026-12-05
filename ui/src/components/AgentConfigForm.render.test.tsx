@@ -812,6 +812,17 @@ describe("AgentConfigForm environment selector", () => {
     }
   });
 
+  it("automax: saves a chosen shape and palette as the agent's appearance", async () => {
+    const result = await renderForm([]);
+    roots.push(result.root);
+    await clickElement(result.container.querySelector('[aria-label="Shape"] [role="radio"]:nth-child(3)'));
+    await clickElement(result.container.querySelector('[aria-label="Ruby"]'));
+    await clickByText(result.container, "Save");
+    expect(result.onSave).toHaveBeenLastCalledWith(expect.objectContaining({
+      appearance: expect.objectContaining({ paletteId: "ruby", shape: "sphere" }),
+    }));
+  });
+
   it("includes an uncommitted environment variable draft in an upgrade", async () => {
     mockAdaptersApi.list.mockResolvedValueOnce([{ type: "codex_local", supportedRunners: ["legacy", "paperclip"], defaultRunner: "paperclip" }]);
     const result = await renderForm([], { adapterConfig: { model: "gpt-5.4" } }, { environmentVariablesPlacement: "configuration" });

@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { AGENT_SHAPES, AUTOMAX_PALETTE_ID_TUPLE, LEGACY_PALETTE_COUNT, type AgentShape } from "./automax-appearance.js";
+export { AGENT_SHAPES, type AgentShape } from "./automax-appearance.js";
 
-export const AGENT_PALETTE_IDS = ["bubblegum-sky", "pink-lemonade", "orchid-peach", "coral-mint", "lime-lagoon", "arctic-blue", "solar-flare", "violet-ember", "deep-tide", "coral-current", "golden-hour", "tangerine-cobalt", "electric-grove", "flamingo-jade", "cherry-pop", "turquoise-cherry", "ultraviolet-tide"] as const;
+export const AGENT_PALETTE_IDS = ["bubblegum-sky", "pink-lemonade", "orchid-peach", "coral-mint", "lime-lagoon", "arctic-blue", "solar-flare", "violet-ember", "deep-tide", "coral-current", "golden-hour", "tangerine-cobalt", "electric-grove", "flamingo-jade", "cherry-pop", "turquoise-cherry", "ultraviolet-tide", ...AUTOMAX_PALETTE_ID_TUPLE] as const; // automax patch: more palettes
 export type AgentPaletteId = typeof AGENT_PALETTE_IDS[number];
 export type CharacterPaletteId = AgentPaletteId | "muted-dream";
 export const AGENT_AVATAR_SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256, 512] as const;
@@ -15,13 +17,15 @@ export const agentAppearanceSchema = z.object({
   schemaVersion: z.literal(1),
   characterVersion: z.literal("cap-v1"),
   paletteId: z.enum(AGENT_PALETTE_IDS),
+  /** automax patch: body shape; absent means upstream's "cap". */
+  shape: z.enum(AGENT_SHAPES).optional(),
   /** Company-scoped normalized image, set through the avatar upload service. */
   customAvatarAssetId: z.uuid().optional(),
 }).strict();
 export type AgentAppearance = z.infer<typeof agentAppearanceSchema>;
 
-export function appearanceForPalette(paletteId: AgentPaletteId): AgentAppearance {
-  return { schemaVersion: 1, characterVersion: "cap-v1", paletteId };
+export function appearanceForPalette(paletteId: AgentPaletteId, shape?: AgentShape): AgentAppearance {
+  return { schemaVersion: 1, characterVersion: "cap-v1", paletteId, ...(shape && shape !== "cap" ? { shape } : {}) };
 }
 /** A persisted choice, never randomize while rendering. */
 export function randomAgentAppearance(): AgentAppearance {
@@ -34,7 +38,7 @@ export function randomAgentAppearance(): AgentAppearance {
 /** Must match the migration: rolling base-31 hash, modulo 17 at every step. */
 export function legacyAgentAppearance(id: string): AgentAppearance {
   let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) % AGENT_PALETTE_IDS.length;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) % LEGACY_PALETTE_COUNT;
   return appearanceForPalette(AGENT_PALETTE_IDS[hash]);
 }
 export function resolveAgentAppearance(appearance: unknown, id = "agent"): AgentAppearance {
@@ -43,7 +47,7 @@ export function resolveAgentAppearance(appearance: unknown, id = "agent"): Agent
 }
 export function agentAvatarUrl(appearance: AgentAppearance, size: AgentAvatarSize = 512, scale: 1 | 2 = 1, pose: CharacterState = "rest", muted = false, background: AgentAvatarBackground = "transparent", view: AgentAvatarView = "front"): string {
   if (appearance.customAvatarAssetId) return `/api/assets/${appearance.customAvatarAssetId}/content`;
-  return `/api/agent-avatars/${appearance.characterVersion}/${muted ? "muted-dream" : appearance.paletteId}/${pose}.png?size=${size}&scale=${scale}${background === "paperclip-dark" ? "&background=paperclip-dark" : ""}${view === "portrait" ? "&view=portrait" : ""}`;
+  return `/api/agent-avatars/${appearance.characterVersion}/${muted ? "muted-dream" : appearance.paletteId}/${pose}.png?size=${size}&scale=${scale}${background === "paperclip-dark" ? "&background=paperclip-dark" : ""}${view === "portrait" ? "&view=portrait" : ""}${appearance.shape && appearance.shape !== "cap" ? `&shape=${appearance.shape}` : ""}`;
 }
 export function characterStateForAgent(status: string): CharacterState {
   if (status === "running") return "working";
