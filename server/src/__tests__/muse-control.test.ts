@@ -13,7 +13,7 @@ import { heartbeatService } from "../services/heartbeat.js";
 import { startAgentLifecycle } from "../services/agent-lifecycle.js";
 import { agentHarnessVerificationService } from "../services/agent-harness-verification.js";
 import type { PluginWorkerManager } from "../services/plugin-worker-manager.js";
-import { MUSE_PUBLIC_ROUTES, MUSE_CLIENT_VERSION, type MuseCredentials } from "@paperclipai/shared";
+import { MUSE_PUBLIC_ROUTES, MUSE_CLIENT_VERSION, museCommandSchema, type MuseCredentials } from "@paperclipai/shared";
 import { startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { museOAuth } from "../services/muse-oauth.js";
 import { createPublicMcpOAuth, hashMcpSecret } from "../services/public-mcp/oauth.js";
@@ -1286,6 +1286,40 @@ describe("personal Muse control plane",()=>{
       await expect(f.broker.act(f.subject,{...command,requestId:randomUUID(),projectId:outside.id})).rejects.toThrow();
       expect(await db.select().from(issues).where(and(eq(issues.companyId,f.company.id),eq(issues.projectId,outside.id)))).toEqual([]);
     }
+  });
+  it("keeps an idle consultant Muse inside one project and able to reach only one named agent",async()=>{
+    // automax: wonhee-muse is an external, low-trust consultant that may talk only to wonhee-lead.
+    const f=await fixture();
+    const [bridge,outside]=await db.insert(projects).values([{companyId:f.company.id,name:"Muse bridge"},{companyId:f.company.id,name:"Wonhee"}]).returning();
+    const [lead,outsider]=await db.insert(agents).values([
+      {companyId:f.company.id,name:"lead",role:"pm",status:"active",adapterType:"process"},
+      {companyId:f.company.id,name:"maker",role:"engineer",status:"active",adapterType:"process"},
+    ]).returning();
+    await db.update(agents).set({permissions:{canCreateTasks:true,trustPreset:"low_trust_review",
+      authorizationPolicy:{trustPreset:"low_trust_review",trustBoundary:{mode:"low_trust_review",companyId:f.company.id,projectIds:[bridge.id],allowedAgentIds:[lead.id],allowedToolClasses:[],allowedSecretBindingIds:[]}},
+      interactions:{canAssignTasksToHumans:false,canMentionAgents:false,canCommentOnOtherTasks:false,canEditOtherTasks:false,canConfigureOtherAgents:false}}}).where(eq(agents.id,f.agent.id));
+    const act=(command:Record<string,unknown>)=>f.broker.act(f.subject,{version:1,requestId:randomUUID(),...command} as never);
+    // Creation: only inside the boundary project, and never with an assignee (the idle schema has none).
+    await expect(act({command:"task.create",title:"outside",projectId:outside.id})).rejects.toThrow();
+    const created=await act({command:"task.create",title:"inside",projectId:bridge.id});
+    const [mine]=await db.select().from(issues).where(eq(issues.id,String(created.issueId)));
+    expect(mine).toMatchObject({projectId:bridge.id,assigneeAgentId:null,assigneeUserId:null});
+    expect(()=>museCommandSchema.parse({version:1,command:"task.create",requestId:randomUUID(),title:"x",assigneeAgentId:outsider.id})).toThrow();
+    // Comments: not on the allowed agent's own task, not outside the boundary, never mentioning another agent.
+    const [leadTask,outsideTask,ownTask]=await db.insert(issues).values([
+      {companyId:f.company.id,projectId:bridge.id,title:"lead question",status:"todo",assigneeAgentId:lead.id,responsibleUserId:f.operatorId},
+      {companyId:f.company.id,projectId:outside.id,title:"maker work",status:"todo",assigneeAgentId:outsider.id,responsibleUserId:f.operatorId},
+      {companyId:f.company.id,projectId:bridge.id,title:"muse question",status:"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId},
+    ]).returning();
+    await expect(act({command:"task.comment",issueId:leadTask.id,body:"hello"})).rejects.toThrow();
+    await expect(act({command:"task.comment",issueId:outsideTask.id,body:"hello"})).rejects.toThrow();
+    await expect(act({command:"task.comment",issueId:ownTask.id,body:`ping [maker](agent://${outsider.id})`})).rejects.toThrow();
+    await expect(act({command:"task.comment",issueId:ownTask.id,body:`ping [lead](agent://${lead.id})`})).rejects.toThrow();
+    expect(await act({command:"task.comment",issueId:ownTask.id,body:"answer on my own task"})).toMatchObject({status:"commented"});
+    expect((await db.select().from(issueComments).where(eq(issueComments.companyId,f.company.id))).map(c=>c.issueId)).toEqual([ownTask.id]);
+    // Reads stay inside the boundary.
+    const page=await f.broker.inspect(f.subject,{version:1,query:"task.list"}) as {tasks:Array<{id:string}>};
+    expect(page.tasks.map(t=>t.id).sort()).toEqual([mine.id,leadTask.id,ownTask.id].sort());
   });
   it.each(["agent","project"] as const)("idle history rechecks the current %s reader trust without rewriting stored comments",async source=>{
     const f=await fixture();
