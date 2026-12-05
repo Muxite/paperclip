@@ -16,7 +16,9 @@ export async function museReceiverAssets(assetVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7
     } } };
 }
 export function musePublicOrigin(value?:string) {
-  const origin=value??process.env.PAPERCLIP_PUBLIC_URL??process.env.PAPERCLIP_AUTH_PUBLIC_BASE_URL??process.env.PAPERCLIP_MANAGED_RUNTIME_PUBLIC_URL;
+  // automax: Muse reaches Paperclip through a narrow public bridge on its own hostname while the UI and
+  // auth stay on the private origin, so a Muse-only origin wins over the auth base URL when set.
+  const origin=process.env.PAPERCLIP_MUSE_PUBLIC_URL?.trim()||(value??process.env.PAPERCLIP_PUBLIC_URL??process.env.PAPERCLIP_AUTH_PUBLIC_BASE_URL??process.env.PAPERCLIP_MANAGED_RUNTIME_PUBLIC_URL);
   try {const parsed=new URL(origin??"");if(parsed.protocol!=="https:"||parsed.username||parsed.password||parsed.pathname!=="/"||parsed.search||parsed.hash)throw new Error();return parsed.origin;}
   catch {throw unprocessable("Configure a stable public HTTPS Paperclip hostname before connecting Muse.");}
 }
