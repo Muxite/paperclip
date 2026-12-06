@@ -13,6 +13,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import { FolderOpen, Loader2, RotateCcw, Send, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { EXCALIDRAW_PNG_KEYWORD, asciiJson, insertPngText } from "./pngText";
 import { FRAME_MARK, SKETCH_FRAMES, sketchNote, summarizeSketch, type SketchElement } from "./summary";
 
 // Fonts are served from our own ui-dist (tailnet only); CDN is only a fallback.
@@ -61,6 +62,11 @@ function isFrameEl(el: { customData?: Record<string, unknown> }) {
   return el.customData?.[FRAME_MARK] !== undefined;
 }
 
+/** Fit the drawing in view, leaving room for the toolbars. */
+function fit(api: ExcalidrawImperativeAPI) {
+  api.scrollToContent(api.getSceneElements(), { fitToViewport: true, viewportZoomFactor: 0.8, animate: false });
+}
+
 function stamp() {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
@@ -94,6 +100,12 @@ export default function SketchCanvas({ onCancel, onAttach }: {
   }, []);
 
   useEffect(() => () => { if (saveTimer.current) window.clearTimeout(saveTimer.current); }, []);
+  // Zoom so the whole frame shows on open, phone or desktop.
+  useEffect(() => {
+    if (!api) return;
+    const id = window.setTimeout(() => fit(api), 50);
+    return () => window.clearTimeout(id);
+  }, [api]);
 
   const onChange = useCallback((elements: readonly SketchElement[]) => {
     setHasDrawing(elements.some(el => !el.isDeleted && !isFrameEl(el)));
@@ -113,14 +125,14 @@ export default function SketchCanvas({ onCancel, onAttach }: {
     if (!api) return;
     const kept = api.getSceneElements().filter(el => !isFrameEl(el));
     api.updateScene({ elements: [...frameElements(next), ...kept] as Elements });
-    api.scrollToContent(undefined, { fitToContent: true });
+    fit(api);
   }
 
   function startOver() {
     if (!api) return;
     api.resetScene();
     api.updateScene({ elements: frameElements(preset) });
-    api.scrollToContent(undefined, { fitToContent: true });
+    fit(api);
     writeStore(DRAFT_KEY, null);
   }
 
@@ -130,7 +142,7 @@ export default function SketchCanvas({ onCancel, onAttach }: {
       const scene = await loadFromBlob(file, null, null);
       api.updateScene({ elements: scene.elements as Elements, appState: { ...scene.appState, collaborators: new Map() } as Scene["appState"] });
       if (scene.files) api.addFiles(Object.values(scene.files));
-      api.scrollToContent(undefined, { fitToContent: true });
+      fit(api);
     } catch {
       setError("That file has no editable sketch in it. Use a sketch PNG or .excalidraw.json from a task.");
     }
@@ -146,21 +158,17 @@ export default function SketchCanvas({ onCancel, onAttach }: {
       const appState = api.getAppState();
       const files = api.getFiles();
       const name = stamp();
-      const png = await exportToBlob({
+      const raw = await exportToBlob({
         elements,
         files,
         mimeType: "image/png",
         exportPadding: 24,
-        appState: {
-          ...appState,
-          exportEmbedScene: true,
-          exportBackground: true,
-          exportWithDarkMode: false,
-          exportScale: 2,
-          viewBackgroundColor: "#ffffff",
-        },
+        // exportToBlob ignores appState.exportScale; 2x keeps handwriting legible.
+        getDimensions: (width: number, height: number) => ({ width: width * 2, height: height * 2, scale: 2 }),
+        appState: { ...appState, exportBackground: true, exportWithDarkMode: false, viewBackgroundColor: "#ffffff" },
       });
       const json = serializeAsJSON(elements, appState, files, "local");
+      const png = insertPngText(new Uint8Array(await raw.arrayBuffer()), EXCALIDRAW_PNG_KEYWORD, asciiJson(json));
       const note = sketchNote(name, summarizeSketch(elements as readonly SketchElement[]));
       await onAttach({
         note,
