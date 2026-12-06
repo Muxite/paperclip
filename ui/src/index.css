@@ -612,7 +612,7 @@
   --mobile-chat-viewport-height: 100dvh;
   --tc-composer-editor-max-height: min(var(--sz-28dvh), calc(var(--mobile-chat-viewport-height) * 0.4));
   /* automax patch: cap for the phone composer's images + editor + files, so Send stays on screen. */
-  --tc-composer-body-max-height: calc(var(--mobile-chat-viewport-height) * 0.5);
+  --tc-composer-body-max-height: calc(var(--mobile-chat-viewport-height) * 0.4);
   --tc-composer-visible-nav-offset: calc(4rem + var(--spacing) * 1.5 + var(--sz-safe-bottom));
   /* With the dock's pb-1, leave 12px below the card when the nav hides. */
   --tc-composer-hidden-nav-offset: calc(var(--sz-safe-bottom) + var(--spacing) * 2);
