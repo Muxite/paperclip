@@ -244,7 +244,7 @@ export interface ComposerDraftAttachment {
 }
 
 function draftAttachments(value: unknown): ComposerDraftAttachment[] {
-  if (!Array.isArray(value) || value.length > 20) return [];
+  if (!Array.isArray(value) || value.length > 100) return []; // automax patch: matches the 100-attachment reply cap
   const seen = new Set<string>();
   const result: ComposerDraftAttachment[] = [];
   for (const item of value) {
@@ -295,7 +295,7 @@ export function loadDraftAttachments(
 ): ComposerDraftAttachment[] {
   try {
     const raw = draftStorage(draftKey).getItem(`${draftKey}:attachments:v1`);
-    if (!raw || raw.length > 32_768) return [];
+    if (!raw || raw.length > 131_072) return []; // automax patch: room for 100 receipts
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object" || Array.isArray(value)) return [];
     const record = value as Record<string, unknown>;

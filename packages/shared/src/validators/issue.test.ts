@@ -84,7 +84,7 @@ describe("issue validators", () => {
       [id, id],
       ["not-an-id"],
       Array.from(
-        { length: 21 },
+        { length: 101 }, // automax patch: cap raised from 20 to 100
         (_, index) =>
           `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
       ),

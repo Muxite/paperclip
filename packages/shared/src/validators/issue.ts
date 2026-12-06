@@ -997,9 +997,11 @@ export const createIssueLabelSchema = z.object({
 
 export type CreateIssueLabel = z.infer<typeof createIssueLabelSchema>;
 
+// automax patch: upstream allows 20; a reply often carries a whole batch of phone screenshots.
+const ISSUE_COMMENT_MAX_ATTACHMENTS = 100;
 const issueCommentAttachmentIdsSchema = z
   .array(z.string().uuid())
-  .max(20)
+  .max(ISSUE_COMMENT_MAX_ATTACHMENTS)
   .refine((ids) => new Set(ids).size === ids.length, {
     message: "Attachment ids must be unique",
   });

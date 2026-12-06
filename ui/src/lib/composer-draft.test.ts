@@ -161,10 +161,10 @@ describe("task draft upload receipts", () => {
   it("bounds count and raw record size without interpreting Markdown", () => {
     saveDraftAttachments(
       key,
-      Array.from({ length: 21 }, () => receipt),
+      Array.from({ length: 101 }, () => receipt),
     );
     expect(loadDraftAttachments(key)).toEqual([]);
-    localStorage.setItem(`${key}:attachments:v1`, "x".repeat(32_769));
+    localStorage.setItem(`${key}:attachments:v1`, "x".repeat(131_073));
     expect(loadDraftAttachments(key)).toEqual([]);
     saveDraft(key, `[unbound](${receipt.contentPath})`);
     expect(loadDraftAttachments(key)).toEqual([]);
