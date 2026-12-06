@@ -72,8 +72,10 @@ function ImageAttachment({ image, disabled, onRemove, onRetry }: {
   );
 }
 
-export function ComposerImageAttachments({ images, disabled, onRemove, onRetry }: {
+export function ComposerImageAttachments({ images, disabled, onRemove, onRetry, mobile = false }: {
   images: ComposerImageAttachment[];
+  /** automax patch: phones get one sideways-scrolling row instead of wrapping rows. */
+  mobile?: boolean;
   disabled?: boolean;
   onRemove: (id: string) => void;
   onRetry?: (id: string) => void;
@@ -81,7 +83,7 @@ export function ComposerImageAttachments({ images, disabled, onRemove, onRetry }
   if (!images.length) return null;
   return (
     <div
-      className="mb-2 flex flex-wrap gap-2 px-1"
+      className={cn("mb-2 flex gap-2 px-1", mobile ? "overflow-x-auto overscroll-x-contain scrollbar-none" : "flex-wrap")}
       role="group" aria-label="Image attachments"
       data-testid="task-chat-composer-images"
     >

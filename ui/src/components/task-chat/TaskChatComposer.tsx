@@ -390,6 +390,17 @@ function escapeMarkdownLabel(name: string): string {
   return name.replace(/[[\]]/g, "\\$&");
 }
 
+// automax patch: desktop renders children unwrapped so upstream layout is untouched.
+function MobileComposerBody({ mobile, children }: { mobile: boolean; children: ReactNode }) {
+  if (!mobile) return <>{children}</>;
+  return (
+    <div className="max-h-(--tc-composer-body-max-height) overflow-y-auto overscroll-contain scrollbar-auto-hide"
+      data-testid="task-chat-composer-body">
+      {children}
+    </div>
+  );
+}
+
 export function TaskChatComposer({
   onAdd,
   creation,
@@ -1428,7 +1439,11 @@ export function TaskChatComposer({
               <p className="text-xs text-muted-foreground">Send /new to start a fresh session and resume this conversation.</p>
             </div>
           ) : null}
+          {/* automax patch: on phones the content above the send row scrolls inside a
+              capped box, so many images or a long draft never push Send off screen. */}
+          <MobileComposerBody mobile={mobile}>
           <ComposerImageAttachments
+            mobile={mobile}
             images={creation?.images ?? imageAttachments}
             disabled={disabled || !!uncertainSubmission || submitting || creation?.readOnly}
             onRemove={(id) => {
@@ -1551,6 +1566,7 @@ export function TaskChatComposer({
           ) : null}
 
           {creation?.details}
+          </MobileComposerBody>
 
           <div
             className={cn("mt-2 flex items-center gap-x-2 gap-y-3", mobile && !queuedEdit ? "flex-nowrap" : "flex-wrap")}
