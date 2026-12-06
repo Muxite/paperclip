@@ -77,6 +77,8 @@ import { TaskChatComposerTakeoverActionsContext } from "./TaskChatComposerTakeov
 
 import { TaskChatPausedTakeover, type TaskComposerPause } from "./TaskChatPausedTakeover";
 import { ComposerImageAttachments, type ComposerImageAttachment } from "./ComposerImageAttachments";
+import { SketchDialog, type SketchResult } from "@/automax/sketch/SketchDialog"; // automax patch
+import { automaxPatch } from "@/automax/runner"; // automax patch
 import { ComposerRunSettingsPicker } from "./ComposerRunSettingsPicker";
 import { TaskChatComposerBar } from "./TaskChatComposerBar";
 import { ComposerAddMenu, ComposerModeChip, ComposerPrivacyChip } from "./ComposerAddMenu";
@@ -463,6 +465,7 @@ export function TaskChatComposer({
   const setRunSettings = creation ? creation.onRunSettingsChange : setLocalRunSettings;
   useEffect(() => setLocalRunSettings(null), [draftKey, currentAssigneeValue]);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [sketchOpen, setSketchOpen] = useState(false); // automax patch
   const [attachments, setAttachmentState] = useState<ComposerAttachment[]>(
     () =>
       draftKey
@@ -841,6 +844,18 @@ export function TaskChatComposer({
       return;
     }
     await uploadImage(file).catch(() => undefined);
+  }
+
+  // automax patch: a sketch arrives as a PNG (scene embedded) plus its editable
+  // .excalidraw.json, with a short layout note added to the message for the agent.
+  async function attachSketch({ files, note }: SketchResult) {
+    const current = bodyRef.current.trimEnd();
+    changeBody(current ? `${current}\n\n${note}` : note);
+    if (creation) {
+      creation.onSelectFiles(files);
+      return;
+    }
+    for (const file of files) await attachPickedFile(file);
   }
 
   function handleFileInputChange(evt: ChangeEvent<HTMLInputElement>) {
@@ -1545,11 +1560,13 @@ export function TaskChatComposer({
             {canAcceptFiles ? (
               <input ref={fileInputRef} type="file" className="hidden" multiple onChange={handleFileInputChange} />
             ) : null}
+            {sketchOpen ? <SketchDialog open onClose={() => setSketchOpen(false)} onAttach={attachSketch} /> : null}
             <ComposerAddMenu
               privacy={creation?.privacy}
               mode={pendingMode}
               onModeChange={!queuedEdit && onWorkModeChange ? changeMode : undefined}
               onAttachFile={canAcceptFiles ? () => fileInputRef.current?.click() : undefined}
+              onSketch={canAcceptFiles && automaxPatch() ? () => setSketchOpen(true) : undefined}
               onGoal={!queuedEdit && !conversationMode && attachments.length === 0 &&
                 runnerGoalCapability?.availability === "available" && onRunnerGoalCommand
                 ? prepareGoal : undefined}
