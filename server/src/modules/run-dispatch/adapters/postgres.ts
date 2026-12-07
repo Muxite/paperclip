@@ -29,6 +29,7 @@ import {
   heartbeatRuns,
   issueRecoveryActions,
   issueComments,
+  issueThreadInteractions,
   issueTreeHolds,
   issues,
   nativeRunFinalizations,
@@ -738,6 +739,9 @@ export function createPostgresRunDispatchAdapter(
       isConnectionContinuation: (isResolvedInteractionContinuation && context.interactionKind === "connection_intent")
         || context.source === "connection_tools.refreshed",
       isInteractionWake,
+      isPendingInteractionAddresseeWake: Boolean(issue && wakeReason === "interaction_pending"
+        && await isPendingInteractionAddressee(dbOrTx, { companyId: input.companyId, issueId,
+          agentId: input.agentId, interactionId: readNonEmptyString(context.interactionId) })),
       isAuthorizedSourceScopedRecovery,
       isNonAssigneeWorkspaceBusyRetry: isNonAssigneeWorkspaceBusyRetry(retryReason, context),
       resumeIntent,
@@ -1417,6 +1421,28 @@ export function createPostgresRunDispatchAdapter(
     if (fresh.kind === "exact_recovery_pending")
       await recordFreshContinuationCheck(tx, { companyId: run.companyId, actionId: blocker.recoveryActionId }, fresh, now);
     await notifyDeliveryWork(tx, DELIVERY_QUEUES.executionDisposition);
+  }
+
+  // automax: an addressee wake for a pending interaction (e.g. a confirmation a
+  // worker asks of its manager) must survive the ownership gate; otherwise the
+  // manager is never woken and the request expires unanswered.
+  async function isPendingInteractionAddressee(
+    dbOrTx: Db,
+    input: { companyId: string; issueId: string; agentId: string; interactionId: string | null },
+  ): Promise<boolean> {
+    if (!input.interactionId || !isUuidLike(input.interactionId)) return false;
+    const rows = await dbOrTx
+      .select({ id: issueThreadInteractions.id })
+      .from(issueThreadInteractions)
+      .where(and(
+        eq(issueThreadInteractions.id, input.interactionId),
+        eq(issueThreadInteractions.companyId, input.companyId),
+        eq(issueThreadInteractions.issueId, input.issueId),
+        eq(issueThreadInteractions.addresseeAgentId, input.agentId),
+        eq(issueThreadInteractions.status, "pending"),
+      ))
+      .limit(1);
+    return rows.length > 0;
   }
 
   async function cancelStaleQueuedRun(

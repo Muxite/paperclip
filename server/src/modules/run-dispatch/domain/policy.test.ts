@@ -436,6 +436,18 @@ describe("decideQueuedRunStaleness", () => {
     }, NOW)).toEqual({ stale: false });
   });
 
+  it("keeps a verified pending-interaction addressee wake when the addressee is not the assignee", () => {
+    const facts: QueuedRunFacts = {
+      ...baseStalenessFacts(),
+      issueAssigneeAgentId: "agent-2",
+      wakeReason: "interaction_pending",
+      isPendingInteractionAddresseeWake: true,
+    };
+    expect(decideQueuedRunStaleness(facts, NOW)).toEqual({ stale: false });
+    expect(decideQueuedRunStaleness({ ...facts, isPendingInteractionAddresseeWake: false }, NOW))
+      .toMatchObject({ stale: true, errorCode: "issue_assignee_changed" });
+  });
+
   it("allows an answer to a question no run asked to start a todo task that has never started", () => {
     expect(decideQueuedRunStaleness({
       ...baseStalenessFacts(),
