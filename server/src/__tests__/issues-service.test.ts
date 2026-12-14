@@ -6820,6 +6820,31 @@ describeEmbeddedPostgres("issueService.assertCheckoutOwner stale checkout adopti
       .toHaveLength(0);
   });
 
+  it("rejects the outgoing legacy run's later edits after it handed its task to another agent (automax)", async () => {
+    const seeded = await seedOwnershipIssue({ checkoutStatus: "failed" });
+    const original = await svc.getById(seeded.issueId);
+    const successorId = randomUUID();
+    await db.insert(agents).values({ id: successorId, companyId: original!.companyId, name: "Successor", role: "pm",
+      status: "active", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} });
+    await db.update(heartbeatRuns).set({ contextSnapshot: { issueId: seeded.issueId } })
+      .where(eq(heartbeatRuns.id, seeded.actorRunId));
+    await svc.assertCheckoutOwner(seeded.issueId, seeded.actorAgentId, seeded.actorRunId);
+
+    const handoff = await svc.update(seeded.issueId, {
+      assigneeAgentId: successorId, status: "todo", actorAgentId: seeded.actorAgentId, actorRunId: seeded.actorRunId,
+    });
+    expect(handoff).toMatchObject({ assigneeAgentId: successorId, status: "todo", executionRunId: null });
+    // the route marks the run that handed off (routes/issues.ts isAgentSelfHandoff)
+    await db.update(heartbeatRuns).set({ contextSnapshot: { issueId: seeded.issueId, agentSelfHandoffIssueId: seeded.issueId,
+      agentSelfHandoffTo: successorId } }).where(eq(heartbeatRuns.id, seeded.actorRunId));
+    const [run] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, seeded.actorRunId));
+    expect(run!.status).toBe("running");
+    await expect(svc.update(seeded.issueId, {
+      title: "Late outgoing edit", actorAgentId: seeded.actorAgentId, actorRunId: seeded.actorRunId,
+    })).rejects.toMatchObject({ status: 403, details: { code: "issue_handed_off" } });
+    expect(await svc.getById(seeded.issueId)).toMatchObject({ assigneeAgentId: successorId, status: "todo" });
+  });
+
   it("lets the current assignee adopt a stale terminal checkout owner", async () => {
     const seeded = await seedOwnershipIssue({ checkoutStatus: "failed" });
 

@@ -360,6 +360,8 @@ function emptyCaseHandoffQuery() {
   })) };
 }
 
+const runUpdates: Array<{ table: string; patch: unknown }> = [];
+
 function createRunContextDb(
   contextSnapshot: Record<string, unknown> = {},
   runAgentOrRows: string | Record<string, unknown>[] = ownerAgentId,
@@ -464,6 +466,9 @@ function createRunContextDb(
       }),
     })),
     insert: vi.fn(() => ({ values: vi.fn(async () => undefined) })),
+    update: vi.fn((table: unknown) => ({ set: vi.fn((patch: unknown) => ({ where: vi.fn(async () => {
+      runUpdates.push({ table: getTableName(table as never), patch });
+    }) })) })),
   };
   return dbStub;
 }
@@ -3060,16 +3065,74 @@ describe("agent issue mutation checkout ownership", () => {
       },
     );
 
-    it.each(["agent", "unassigned"])("still stops the outgoing run before an %s handoff", async target => {
+    it.each(["unassigned", "native agent"])("still stops the outgoing run before an %s handoff", async target => {
+      if (target === "native agent") mockHeartbeatService.getRun.mockResolvedValue({ ...runningRun, runtimeMode: "native" });
       const res = await request(handoffApp({ ...ownerActor(), source: "agent_jwt" }))
         .patch(`/api/issues/${issueId}`).send({
-          assigneeAgentId: target === "agent" ? peerAgentId : null,
+          assigneeAgentId: target === "unassigned" ? null : peerAgentId,
           assigneeUserId: null,
         });
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(mockHeartbeatService.cancelRun).toHaveBeenCalledTimes(1);
       expect(mockHeartbeatService.cancelRun.mock.invocationCallOrder[0])
         .toBeLessThan(mockIssueService.update.mock.invocationCallOrder[0]!);
+    });
+
+    describe("agent self-handoff (automax)", () => {
+      const toPeer = { assigneeAgentId: peerAgentId, assigneeUserId: null };
+      beforeEach(() => { runUpdates.length = 0; });
+
+      it("hands a legacy run's own task to another agent without cancelling the run, and marks the run", async () => {
+        mockHeartbeatService.cancelRun.mockRejectedValue(new Error("must not stop the run handing off"));
+        const res = await request(handoffApp({ ...ownerActor(), source: "agent_jwt" }))
+          .patch(`/api/issues/${issueId}`).send(toPeer);
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
+        expect(mockIssueService.update.mock.calls[0]?.[1]).toMatchObject({ ...toPeer, actorRunId: ownerRunId });
+        const marks = runUpdates.filter(u => u.table === "heartbeat_runs");
+        expect(marks).toHaveLength(1);
+        expect(mockIssueService.update.mock.calls[0]?.[1]).not.toHaveProperty("actorRunStopId", expect.any(String));
+      });
+
+      it.each(["board", "agent_key", "other_run", "other_issue", "not_running"])(
+        "still requires a verified stop for a %s reassignment to an agent", async scenario => {
+          let actor: Record<string, unknown> = { ...ownerActor(), source: "agent_jwt" };
+          if (scenario === "board") actor = boardActor();
+          if (scenario === "agent_key") actor = ownerActor();
+          const run = {
+            ...runningRun,
+            ...(scenario === "other_run" ? { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } : {}),
+            ...(scenario === "other_issue" ? { contextSnapshot: { issueId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } } : {}),
+            ...(scenario === "not_running" ? { status: "queued" } : {}),
+          };
+          mockHeartbeatService.getRun.mockResolvedValue(run);
+          mockHeartbeatService.cancelRun.mockRejectedValue(new Error("Execution is still stopping; termination has not been verified."));
+          const res = await request(handoffApp(actor)).patch(`/api/issues/${issueId}`).send(toPeer);
+          expect(res.status, JSON.stringify(res.body)).toBe(500);
+          expect(mockHeartbeatService.cancelRun).toHaveBeenCalledWith(run.id, "Cancelled before issue reassignment",
+            expect.objectContaining({ errorCode: "issue_reassigned" }));
+          expect(mockIssueService.update).not.toHaveBeenCalled();
+          expect(runUpdates.filter(u => u.table === "heartbeat_runs")).toHaveLength(0);
+        },
+      );
+
+      it.each(["edit", "complete", "reclaim"])("rejects the outgoing run's later %s after handing the task to an agent", async action => {
+        const app = handoffApp({ ...ownerActor(), source: "agent_jwt" });
+        const handedOff = await request(app).patch(`/api/issues/${issueId}`).send(toPeer);
+        expect(handedOff.status, JSON.stringify(handedOff.body)).toBe(200);
+        mockIssueService.getById.mockResolvedValue(makeIssue({ ...toPeer, status: "todo" }));
+        mockHeartbeatService.getRun.mockResolvedValue({ ...runningRun,
+          contextSnapshot: { issueId, agentSelfHandoffIssueId: issueId, agentSelfHandoffTo: peerAgentId } });
+        mockIssueService.update.mockClear();
+        const res = await request(app).patch(`/api/issues/${issueId}`).send(
+          action === "edit" ? { title: "Late outgoing edit" } :
+            action === "complete" ? { status: "done" } :
+              { assigneeAgentId: ownerAgentId, assigneeUserId: null },
+        );
+        expect(res.status, JSON.stringify(res.body)).toBe(403);
+        expect(res.body.details ?? res.body).toMatchObject({ code: "issue_handed_off" });
+        expect(mockIssueService.update).not.toHaveBeenCalled();
+      });
     });
   });
 

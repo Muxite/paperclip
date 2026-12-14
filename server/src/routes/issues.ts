@@ -5963,7 +5963,8 @@ export function issueRoutes(
       return false;
     }
     if (req.actor.source === "agent_jwt" && req.actor.runId &&
-        issue.assigneeAgentId === null && issue.assigneeUserId) {
+        ((issue.assigneeAgentId === null && issue.assigneeUserId) ||
+          (issue.assigneeAgentId !== null && issue.assigneeAgentId !== actorAgentId))) {
       const run = await heartbeat.getRun(req.actor.runId);
       if (run?.agentId === actorAgentId) assertHandedOffRunTaskOwnership(run, issue);
     }
@@ -15440,6 +15441,30 @@ export function issueRoutes(
           runToStopForReassignment.agentId === req.actor.agentId &&
           runToStopForReassignment.companyId === existing.companyId &&
           runToStopForReassignment.contextSnapshot?.issueId === existing.id;
+        // automax: a legacy run handing its own task to another agent (maker -> lead -> reviewer) also finishes its
+        // turn instead of cancelling itself, so its result and usage are recorded and a steer posted while it worked
+        // is still read. The successor's run waits for the shared workspace (WorkspaceBusyDeferral) and the outgoing
+        // run's later mutations of the task are rejected (assertHandedOffRunTaskOwnership, agentSelfHandoffIssueId).
+        const isAgentSelfHandoff =
+          !isHumanSelfHandoff &&
+          req.actor.type === "agent" &&
+          req.actor.source === "agent_jwt" &&
+          typeof nextAssigneeAgentId === "string" &&
+          nextAssigneeAgentId !== existing.assigneeAgentId &&
+          !nextAssigneeUserId &&
+          req.actor.agentId === existing.assigneeAgentId &&
+          runToStopForReassignment?.runtimeMode === "legacy" &&
+          runToStopForReassignment.status === "running" &&
+          runToStopForReassignment.id === req.actor.runId &&
+          runToStopForReassignment.agentId === req.actor.agentId &&
+          runToStopForReassignment.companyId === existing.companyId &&
+          runToStopForReassignment.contextSnapshot?.issueId === existing.id;
+        if (isAgentSelfHandoff) {
+          await db.update(heartbeatRuns)
+            .set({ contextSnapshot: sql`coalesce(${heartbeatRuns.contextSnapshot}, '{}'::jsonb) || ${JSON.stringify(
+              { agentSelfHandoffIssueId: existing.id, agentSelfHandoffTo: nextAssigneeAgentId })}::jsonb` })
+            .where(and(eq(heartbeatRuns.id, runToStopForReassignment.id), eq(heartbeatRuns.companyId, existing.companyId)));
+        }
         // Record the native hand-off on the run before the task changes, so the
         // run's terminal fence accepts the task it gave away. A failed update
         // leaves the record unused: the fence also requires the person to own it.
@@ -15453,7 +15478,7 @@ export function issueRoutes(
             runId: runToStopForReassignment.id,
           });
         }
-        if (runToStopForReassignment && !isHumanSelfHandoff) {
+        if (runToStopForReassignment && !isHumanSelfHandoff && !isAgentSelfHandoff) {
           let cancelled: Awaited<ReturnType<typeof heartbeat.cancelRun>> = null;
           try {
             cancelled = await heartbeat.cancelRun(
