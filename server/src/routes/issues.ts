@@ -18,6 +18,7 @@ import { prepareRestrictedWorkspaceRetry } from "../services/restricted-workspac
 import { ISSUE_SUMMARIES_MAX_IDS, issueChatBootstrapQuerySchema, issueSummariesQuerySchema, type IssueSummary } from "@paperclipai/shared";
 import { readIssueChatBootstrapItems } from "../services/issue-chat-bootstrap.js";
 import { registerIssueDocumentBatchRoute } from "./issue-document-batch.js";
+import { registerAxIssueSummariesRoute } from "../automax/issue-summaries.js"; // automax patch
 import { issueRunPresenceService } from "../services/issue-run-presence.js";
 import { activityService } from "../services/activity.js";
 import { listIssueNavigationState, listIssueSummaries } from "../services/issue-summaries.js";
@@ -11078,6 +11079,7 @@ export function issueRoutes(
     },
   );
 
+  registerAxIssueSummariesRoute(router, db, { filterReadable: filterIssuesForActor }); // automax patch
   registerIssueDocumentBatchRoute(router, db, {
     filterReadable: filterIssuesForActor,
     recordReads: async (req, issues) => {

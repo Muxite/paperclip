@@ -11,6 +11,7 @@ import { companyProjectsQuery } from "@/lib/company-projects-query";
 import { queryKeys } from "@/lib/queryKeys";
 import { AgentNameChip } from "./agentIdentity";
 import { automaxPatch } from "./runner";
+import { formatCost, useAxSummary } from "./summaries";
 
 export function useAxAgents(companyId: string | null | undefined) {
   const { data } = useQuery({
@@ -87,8 +88,30 @@ function IssueMeta({ issue }: { issue: Issue }) {
     {blockers ? <Chip color="#ef4444" title={`Blocked by ${blockers}`}><Lock className="size-[1em]" />{blockers}</Chip> : null}
     {issue.unreadMessageCount ? <Chip color="#38bdf8" title={`${issue.unreadMessageCount} unread`}><MessageSquare className="size-[1em]" />{issue.unreadMessageCount}</Chip> : null}
     {issue.runningDescendantCount ? <Chip color="#a78bfa" title={`${issue.runningDescendantCount} sub-tasks running`}><Network className="size-[1em]" />{issue.runningDescendantCount}</Chip> : null}
+    <SummaryChips companyId={issue.companyId} issueId={issue.id} agents={agents} />
     {(issue.labels ?? []).slice(0, 3).map(label => <Chip key={label.id} color={label.color ?? "#94a3b8"} title={`Label ${label.name}`}>{label.name}</Chip>)}
   </span>;
+}
+
+/** Cost so far, comment count and who spoke last, from the batched summary read. */
+export function SummaryChips({ companyId, issueId, agents }: { companyId: string; issueId: string | null | undefined; agents: Agent[] | undefined }) {
+  const summary = useAxSummary(companyId, issueId);
+  if (!summary) return null;
+  const cost = formatCost(summary.costCents);
+  const dollars = summary.costCents / 100;
+  const costColor = dollars >= 5 ? "#ef4444" : dollars >= 1 ? "#f59e0b" : "#22c55e";
+  const last = summary.lastComment;
+  const lastAgent = last?.agentId ? agents?.find(item => item.id === last.agentId) : undefined;
+  return <>
+    {cost ? <Chip color={costColor} title={`Spent ${cost} so far`}>{cost}</Chip> : null}
+    {summary.commentCount ? <Chip color="#94a3b8" title={`${summary.commentCount} comments`}><MessageSquare className="size-[1em]" />{summary.commentCount}</Chip> : null}
+    {last ? <span className="ax-chip ax-chip-plain" title={`Last comment ${shortAge(last.at)} ago`}>
+      <span className="text-muted-foreground">↩</span>
+      {lastAgent ? <AgentNameChip name={lastAgent.name} adapterType={lastAgent.adapterType} className="ax-chip" />
+        : <span className="ax-chip" style={{ color: "#f59e0b", borderColor: "#f59e0b88", background: "#f59e0b22" }}>{last.userId ? "you" : "system"}</span>}
+      <span className="font-mono text-muted-foreground">{shortAge(last.at)}</span>
+    </span> : null}
+  </>;
 }
 
 /** What kind of ask a Needs You card is, as one coloured icon. */
@@ -121,8 +144,29 @@ function AttentionMeta({ item }: { item: AttentionItem }) {
     <PriorityGlyph priority={typeof meta.priority === "string" ? meta.priority : null} />
     {agentChip(agents, agentId)}
     {item.project ? <ProjectChip name={item.project.name} color={item.project.color} /> : null}
+    {task ? <SummaryChips companyId={item.companyId} issueId={task.id} agents={agents} /> : null}
     {images ? <Chip color="#f472b6" title={`${images} pictures`}><ImageIcon className="size-[1em]" />{images}</Chip> : null}
     {item.decideBy ? <Chip color={new Date(item.decideBy) < new Date() ? "#ef4444" : "#f59e0b"} title="Decide by">due {new Date(item.decideBy).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</Chip> : null}
   </span>;
 }
 
+
+/** Second line under a sidebar recent task: agent, project, cost, comments. */
+export function AxRecentMeta({ companyId, issueId }: { companyId: string; issueId: string }) {
+  return automaxPatch() ? <RecentMeta companyId={companyId} issueId={issueId} /> : null;
+}
+
+function RecentMeta({ companyId, issueId }: { companyId: string; issueId: string }) {
+  const agents = useAxAgents(companyId);
+  const projects = useAxProjects(companyId);
+  const summary = useAxSummary(companyId, issueId);
+  if (!summary) return null;
+  const project = summary.projectId ? projects?.find(item => item.id === summary.projectId) : undefined;
+  const cost = formatCost(summary.costCents);
+  return <span className="ax-meta ax-recent-meta" data-automax="recent-meta">
+    {agentChip(agents, summary.assigneeAgentId)}
+    {project ? <ProjectChip name={project.name} color={project.color} /> : null}
+    {cost ? <Chip color={summary.costCents >= 500 ? "#ef4444" : summary.costCents >= 100 ? "#f59e0b" : "#22c55e"} title={`Spent ${cost} so far`}>{cost}</Chip> : null}
+    {summary.commentCount ? <Chip color="#94a3b8" title={`${summary.commentCount} comments`}><MessageSquare className="size-[1em]" />{summary.commentCount}</Chip> : null}
+  </span>;
+}

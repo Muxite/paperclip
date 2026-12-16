@@ -331,3 +331,9 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
   html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-agent-card > div:first-child > time { grid-column: 2; grid-row: 1; align-self: center; }
   html[data-ax-density]:not([data-ax-density="normal"]) :has(> .dashboard-agent-card) { gap: 0.25rem; }
 }
+
+/* Sidebar recents: agent/project/cost line drops under the title. */
+@media (max-width: 767px) {
+  html[data-ax-density]:not([data-ax-density="normal"]) :is(a, div):has(> .ax-recent-meta) { flex-wrap: wrap; row-gap: 0.1rem; height: auto; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .ax-recent-meta { flex-basis: 100%; padding-left: 1.6rem; display: flex; flex-wrap: wrap; gap: 0.2rem; }
+}
