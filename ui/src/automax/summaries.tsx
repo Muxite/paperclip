@@ -11,6 +11,8 @@ export interface AxIssueSummary {
   assigneeAgentId: string | null;
   projectId: string | null;
   costCents: number;
+  /** Input + output tokens, the work done even when a subscription run costs $0. */
+  tokens: number;
   commentCount: number;
   lastComment: { agentId: string | null; userId: string | null; authorType: string | null; at: string } | null;
 }
@@ -76,4 +78,11 @@ export function formatCost(cents: number): string {
   if (dollars < 10) return `$${dollars.toFixed(2).replace(/^0/, "")}`;
   if (dollars < 1000) return `$${Math.round(dollars)}`;
   return `$${(dollars / 1000).toFixed(1)}k`;
+}
+
+export function formatTokens(n: number): string {
+  if (n <= 0) return "";
+  if (n < 1000) return `${n}`;
+  if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
+  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
 }

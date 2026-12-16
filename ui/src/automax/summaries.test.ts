@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatCost, loadSummary, setSummaryFetch, type AxIssueSummary } from "./summaries";
+import { formatCost, formatTokens, loadSummary, setSummaryFetch, type AxIssueSummary } from "./summaries";
 
-const summary = (issueId: string): AxIssueSummary => ({ issueId, assigneeAgentId: null, projectId: null, costCents: 12, commentCount: 2, lastComment: null });
+const summary = (issueId: string): AxIssueSummary => ({ issueId, assigneeAgentId: null, projectId: null, costCents: 12, tokens: 0, commentCount: 2, lastComment: null });
 
 describe("issue summary batcher", () => {
   afterEach(() => vi.useRealTimers());
@@ -28,5 +28,8 @@ describe("issue summary batcher", () => {
     expect(formatCost(42)).toBe("$.42");
     expect(formatCost(1234)).toBe("$12");
     expect(formatCost(250000)).toBe("$2.5k");
+    expect(formatTokens(950)).toBe("950");
+    expect(formatTokens(48_200)).toBe("48k");
+    expect(formatTokens(3_000_000)).toBe("3M");
   });
 });

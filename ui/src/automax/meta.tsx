@@ -11,7 +11,7 @@ import { companyProjectsQuery } from "@/lib/company-projects-query";
 import { queryKeys } from "@/lib/queryKeys";
 import { AgentNameChip } from "./agentIdentity";
 import { automaxPatch } from "./runner";
-import { formatCost, useAxSummary } from "./summaries";
+import { formatCost, formatTokens, useAxSummary } from "./summaries";
 
 export function useAxAgents(companyId: string | null | undefined) {
   const { data } = useQuery({
@@ -104,6 +104,7 @@ export function SummaryChips({ companyId, issueId, agents }: { companyId: string
   const lastAgent = last?.agentId ? agents?.find(item => item.id === last.agentId) : undefined;
   return <>
     {cost ? <Chip color={costColor} title={`Spent ${cost} so far`}>{cost}</Chip> : null}
+    {summary.tokens ? <Chip color="#2dd4bf" title={`${summary.tokens.toLocaleString()} tokens in + out`}>{formatTokens(summary.tokens)}t</Chip> : null}
     {summary.commentCount ? <Chip color="#94a3b8" title={`${summary.commentCount} comments`}><MessageSquare className="size-[1em]" />{summary.commentCount}</Chip> : null}
     {last ? <span className="ax-chip ax-chip-plain" title={`Last comment ${shortAge(last.at)} ago`}>
       <span className="text-muted-foreground">↩</span>
@@ -167,6 +168,7 @@ function RecentMeta({ companyId, issueId }: { companyId: string; issueId: string
     {agentChip(agents, summary.assigneeAgentId)}
     {project ? <ProjectChip name={project.name} color={project.color} /> : null}
     {cost ? <Chip color={summary.costCents >= 500 ? "#ef4444" : summary.costCents >= 100 ? "#f59e0b" : "#22c55e"} title={`Spent ${cost} so far`}>{cost}</Chip> : null}
+    {summary.tokens ? <Chip color="#2dd4bf" title={`${summary.tokens.toLocaleString()} tokens in + out`}>{formatTokens(summary.tokens)}t</Chip> : null}
     {summary.commentCount ? <Chip color="#94a3b8" title={`${summary.commentCount} comments`}><MessageSquare className="size-[1em]" />{summary.commentCount}</Chip> : null}
   </span>;
 }

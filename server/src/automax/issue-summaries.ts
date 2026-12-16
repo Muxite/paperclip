@@ -25,6 +25,7 @@ export interface AxIssueSummary {
   assigneeAgentId: string | null;
   projectId: string | null;
   costCents: number;
+  tokens: number;
   commentCount: number;
   lastComment: { agentId: string | null; userId: string | null; authorType: string | null; at: string } | null;
 }
@@ -60,7 +61,8 @@ export function registerAxIssueSummariesRoute(router: Router, db: Db, options: {
     if (!readable.length) { res.json({ items: [] }); return; }
 
     const [costs, counts, lasts] = await Promise.all([
-      db.select({ issueId: costEvents.issueId, cents: sql<string>`coalesce(sum(${costEvents.costCents}), 0)` })
+      db.select({ issueId: costEvents.issueId, cents: sql<string>`coalesce(sum(${costEvents.costCents}), 0)`,
+        tokens: sql<string>`coalesce(sum(${costEvents.inputTokens} + ${costEvents.outputTokens}), 0)` })
         .from(costEvents)
         .where(and(eq(costEvents.companyId, companyId), inArray(costEvents.issueId, readable)))
         .groupBy(costEvents.issueId),
@@ -79,6 +81,7 @@ export function registerAxIssueSummariesRoute(router: Router, db: Db, options: {
         .orderBy(issueComments.issueId, sql`${issueComments.createdAt} desc`),
     ]);
     const cost = new Map(costs.map(row => [row.issueId, Number(row.cents) || 0]));
+    const tokens = new Map(costs.map(row => [row.issueId, Number(row.tokens) || 0]));
     const count = new Map(counts.map(row => [row.issueId, Number(row.n) || 0]));
     const last = new Map(lasts.map(row => [row.issueId, row]));
     const items: AxIssueSummary[] = ids.filter(id => byId.has(id)).map(issueId => {
@@ -88,6 +91,7 @@ export function registerAxIssueSummariesRoute(router: Router, db: Db, options: {
         assigneeAgentId: row.assigneeAgentId ?? null,
         projectId: row.projectId ?? null,
         costCents: Math.round((cost.get(issueId) ?? 0) * 100) / 100,
+        tokens: tokens.get(issueId) ?? 0,
         commentCount: count.get(issueId) ?? 0,
         lastComment: l ? {
           agentId: l.agentId ?? null, userId: l.userId ?? null, authorType: l.authorType ?? null,
