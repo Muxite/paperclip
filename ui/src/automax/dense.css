@@ -196,10 +196,9 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
   html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] [data-attention-type-label] { visibility: hidden; }
   html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] [data-decision-footer] {
     position: absolute;
-    top: 0.4rem;
-    left: 0.6rem;
+    inset: 0;
     padding: 0;
-    z-index: 1;
+    opacity: 0;
   }
   html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] h2 { margin-block-start: 0.15rem; }
 }
@@ -217,3 +216,118 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
 /* Task header people: side by side, not stacked into "M( MC". */
 [data-testid="issue-attribution-avatar-stack"] { gap: 0.2rem; }
 [data-testid="issue-attribution-avatar-stack"] > * { margin-inline-start: 0 !important; }
+
+/* ── Round 2: chips, one-line cards, compact chrome ───────────────────────── */
+.ax-meta { display: none; }
+.ax-meta-always { display: inline; }
+.ax-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15em;
+  margin-inline-start: 0.3em;
+  padding: 0 0.28em;
+  border: 1px solid transparent;
+  border-radius: 0.2rem;
+  font-size: 0.74em;
+  font-weight: 700;
+  line-height: 1.45;
+  vertical-align: 0.08em;
+  white-space: nowrap;
+}
+.ax-chip-plain { border: 0; padding: 0; background: none; }
+.ax-dot { display: inline-block; width: 0.55em; height: 0.55em; border-radius: 999px; }
+.ax-id {
+  display: inline-block;
+  margin-inline-end: 0.3em;
+  padding: 0 0.25em;
+  border-radius: 0.2rem;
+  background: color-mix(in oklab, var(--foreground) 14%, transparent);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.78em;
+  font-weight: 700;
+  vertical-align: 0.06em;
+}
+.ax-kind-icon { display: inline-block; width: 1em; height: 1em; margin-inline-end: 0.25em; vertical-align: -0.12em; }
+
+@media (max-width: 767px) {
+  html[data-ax-density]:not([data-ax-density="normal"]) .ax-meta { display: inline; }
+
+  /* Chrome: shorter header and tab bar. */
+  html[data-ax-density]:not([data-ax-density="normal"]) { --sz-60px: 2.3rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .h-\(--sz-60px\).border-b { min-height: 2.3rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav > div { height: 2.7rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav :is(a, button) { gap: 0.05rem; min-height: 0; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav svg { width: 1.05rem; height: 1.05rem; }
+
+  /* Every marquee label (sidebar, lists) wraps like the task rows do. */
+  html[data-ax-density]:not([data-ax-density="normal"]) :is(.cell-marquee, .cell-marquee-viewport) { white-space: normal; text-overflow: clip; mask-image: none; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .cell-marquee-content {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    white-space: normal; overflow-wrap: anywhere; transform: none !important;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .task-row-refreshed .cell-marquee-content { -webkit-line-clamp: 4; }
+
+  /* Needs You: a card is its heading line (icon, id, title, chips) plus the ⋯ menu. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card:has([data-automax="card-heading"]) {
+    padding: 0.2rem 1.5rem 0.2rem 0.4rem;
+    border-radius: 0.2rem;
+    border-width: 0 0 0 3px;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card:has([data-automax="card-heading"]) > div:first-child {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 2;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card:has([data-automax="card-heading"]) > div:first-child :is([data-attention-type-label], [data-attention-requester], time) { display: none; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card:has([data-automax="card-heading"]) > div:first-child button { min-height: 0; height: 1.4rem; width: 1.4rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card :is(h2, h3):has([data-automax="card-heading"]) {
+    margin: 0 !important;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card:has([data-automax="card-heading"]) > * + * { margin-block-start: 0.15rem !important; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you .space-y-3 > :not(:first-child) { margin-block-start: 0.2rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you > * + * { margin-block-start: 0.3rem !important; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you [data-needs-you-summary] { font-size: 0.75rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] { background: color-mix(in oklab, #8b5cf6 7%, var(--card)); }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-kind="problem"] { background: color-mix(in oklab, #ef4444 8%, var(--card)); }
+
+  /* Sidebar: main destinations as a 2-column grid; recents smaller and wrapped. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-primary.my-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.15rem;
+    margin-block: 0.2rem;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-primary.my-2 > :is([data-sortable], div:has(> [data-sortable])) { grid-column: 1 / -1; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-item { min-height: 1.7rem; padding-block: 0.1rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-recents { font-size: 0.88rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-brand { min-height: 0; padding-block: 0.2rem; }
+}
+
+.ax-chip[data-automax="agent-chip"] { font-size: 0.74em; }
+@media (max-width: 767px) {
+  /* The id and age columns move into the title's chip line; the title gets the width. */
+  html[data-ax-density]:not([data-ax-density="normal"]) :is([data-marquee-cell="taskId"], [data-marquee-cell="lastUpdated"]) { display: none; }
+  html[data-ax-density]:not([data-ax-density="normal"]) [role="row"]:has(> [role="columnheader"]) { display: none; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .w-60:has(> .coordinator-sidebar) { width: min(82vw, 22rem); }
+}
+.ax-chip > *, .ax-id, .ax-meta .ax-chip { font-size: 0.74em; } .ax-chip > * { font-size: inherit !important; } .ax-meta .ax-chip { line-height: 1.45; }
+@media (max-width: 767px) {
+  /* Dashboard run cards: agent + time on one row, the task below, colour by run status. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-agent-card { border-radius: 0.25rem; border-inline-start-width: 3px; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-agent-card[data-run-status="running"] { border-inline-start-color: #22c55e; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-agent-card:is([data-run-status="failed"], [data-run-status="timed_out"]) { border-inline-start-color: #ef4444; background: color-mix(in oklab, #ef4444 7%, transparent); }
+  html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-agent-card[data-run-status="succeeded"] { border-inline-start-color: #64748b; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-agent-card > div:first-child {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.15rem 0.4rem;
+    padding: 0.25rem 0.4rem;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-agent-card > div:first-child > :not(:first-child, time) { grid-column: 1 / -1; grid-row: 2; padding: 0.15rem 0.3rem; border-radius: 0.2rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-agent-card > div:first-child > time { grid-column: 2; grid-row: 1; align-self: center; }
+  html[data-ax-density]:not([data-ax-density="normal"]) :has(> .dashboard-agent-card) { gap: 0.25rem; }
+}
