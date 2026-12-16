@@ -1,4 +1,5 @@
 import { QueryErrorState, useQueryView } from "@/components/QueryView";
+import { AxTitle } from "@/automax/title"; // automax patch
 import { useCallback, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUpRight, ChevronDown, FileText, Image as ImageIcon, Loader2 } from "lucide-react";
@@ -322,7 +323,7 @@ export function CoordinatorNeedsYou() {
     const title = coordinatorCardTitle(item);
     const detail = coordinatorCardDetail(item, attentionDetailLine(item));
     // The ask, with one plain line under it (UI1).
-    const heading = <div className={cn("space-y-1.5", ANALYTICS_MASK_CLASS)}><h2>{title}</h2>{detail && !sameText(detail, title) ? <p className="text-sm text-muted-foreground">{detail}</p> : null}</div>;
+    const heading = <div className={cn("space-y-1.5", ANALYTICS_MASK_CLASS)}><h2><AxTitle title={title} />{/* automax patch */}</h2>{detail && !sameText(detail, title) ? <p className="text-sm text-muted-foreground">{detail}</p> : null}</div>;
     const footerContext = <AttentionObligationEvidence item={item} evidence={attentionObligationEvidence(obligations, item)} />;
     const type = attentionCardType(item);
     return <motion.div id={item.sourceKind === "decision" ? `coordinator-decision-${item.subject.id}` : undefined} tabIndex={item.sourceKind === "decision" ? -1 : undefined} layout={reducedMotion ? false : "position"} layoutId={reducedMotion ? undefined : id} transition={{ duration }} key={id}>

@@ -18,6 +18,8 @@ import { timeAgo } from "@/lib/timeAgo";
 import { DecisionCardFooter } from "@/components/DecisionCardFooter";
 import { NeedsYouPanel, NeedsYouPanelRow, needsYouCardLabel } from "./NeedsYouCardKit";
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
+import { automaxPatch } from "@/automax/runner"; // automax patch
+import { plainTitle } from "@/automax/title"; // automax patch
 
 /**
  * Who is asking (PAP-775, UI2): the requester's avatar and name, agent or
@@ -115,7 +117,8 @@ export function NeedsYouTaskLink({ task, short = false, onOpen }: {
   return <button type="button" data-attention-task-link title={task.title ?? undefined} onClick={() => onOpen(href)}
     className={cn("flex min-w-0 items-center gap-1.5 text-left text-(length:--text-compact) leading-5 text-muted-foreground hover:text-foreground", short ? "shrink-0" : "max-w-full")}>
     {task.status ? <StatusIcon status={task.status} size="sm" /> : null}
-    <span className="min-w-0 truncate">{task.identifier ?? "Open task"}{short || !task.title ? null : ` · ${task.title}`}</span>
+    {automaxPatch() ? <span className="min-w-0 truncate"><span className="font-mono font-semibold text-foreground">{task.identifier ?? "Open task"}</span>{short || !task.title ? null : <span data-ax-task-link-title> · {plainTitle(task.title)}</span>}</span> /* automax patch */
+      : <span className="min-w-0 truncate">{task.identifier ?? "Open task"}{short || !task.title ? null : ` · ${task.title}`}</span>}
     <ArrowUpRight className="size-4 shrink-0" />
   </button>;
 }

@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { plainTitle } from "@/automax/title"; // automax patch
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import type { Issue, Project } from "@paperclipai/shared";
@@ -37,7 +38,7 @@ export function SidebarProjectTasks({ project, userId, children, renderTask }: {
       {isPending ? <p className="px-3 py-2 text-xs text-muted-foreground" role="status">Loading tasks…</p>
         : error ? <p className="px-3 py-2 text-xs text-muted-foreground" role="alert">Couldn’t load tasks.</p>
           : tasks?.length ? tasks.map(task => <div key={task.id}>{renderTask ? renderTask(task)
-            : <RecentTaskNavItem className="design-sidebar-item" task={task} label={task.title} iconNode={<StatusIcon {...taskStatusIconProps(task)} />} />}</div>)
+            : <RecentTaskNavItem className="design-sidebar-item" task={task} label={plainTitle(task.title)} iconNode={<StatusIcon {...taskStatusIconProps(task)} />} />}</div>)
             : <p className="px-3 py-2 text-xs text-muted-foreground">No tasks yet.</p>}
     </div>}
   </div>;

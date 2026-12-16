@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { plainTitle } from "@/automax/title"; // automax patch
 import { useQuery } from "@tanstack/react-query";
 import { Inbox, Boxes, CircleCheck, Compass, FolderOpen, History, LayoutDashboard, MessageCircle, MoreHorizontal, Network, Pin, PinOff, Plus, Repeat, Search, Settings, SquarePen, Unplug, type LucideIcon } from "lucide-react";
 import type { Agent, IssueSummary, Project } from "@paperclipai/shared";
@@ -66,7 +67,7 @@ export function buildPinnedNavigationItems(
   }
   for (const task of tasks) {
     const key = taskPinKey(task.companyId, task.id);
-    if (keys.has(key)) items.set(key, { key, to: `/issues/${recentTaskPathRef(task)}`, label: task.title, icon: <StatusIcon {...taskStatusIconProps(task)} />, task });
+    if (keys.has(key)) items.set(key, { key, to: `/issues/${recentTaskPathRef(task)}`, label: plainTitle(task.title), icon: <StatusIcon {...taskStatusIconProps(task)} />, task });
   }
   for (const project of projects) {
     const key = projectPinKey(project);
@@ -101,7 +102,7 @@ function RecentPinRow({ pinKey, label, pins, children }: { pinKey: string; label
 
 function RecentTaskPinRow({ task, pins }: { task: RecentTaskLink; pins: PinControls }) {
   return <RecentPinRow pinKey={taskPinKey(task.companyId, task.id)} label={task.title} pins={pins}>
-    <RecentTaskNavItem className="design-sidebar-item" task={task} label={task.title} iconNode={<StatusIcon {...taskStatusIconProps(task)} />} />
+    <RecentTaskNavItem className="design-sidebar-item" task={task} label={plainTitle(task.title)} iconNode={<StatusIcon {...taskStatusIconProps(task)} />} />
   </RecentPinRow>;
 }
 
