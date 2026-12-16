@@ -213,3 +213,7 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
   html[data-ax-density]:not([data-ax-density="normal"]) .agent-roster-identity .truncate { -webkit-line-clamp: 2; line-clamp: 2; }
   html[data-ax-density]:not([data-ax-density="normal"]) .design-sidebar-item { min-height: 1.9rem; padding-block: 0.15rem; }
 }
+
+/* Task header people: side by side, not stacked into "M( MC". */
+[data-testid="issue-attribution-avatar-stack"] { gap: 0.2rem; }
+[data-testid="issue-attribution-avatar-stack"] > * { margin-inline-start: 0 !important; }

@@ -1,4 +1,5 @@
 import { createUuid } from "@/lib/uuid";
+import { automaxPatch } from "@/automax/runner"; // automax patch
 import { invalidateInteractionRecordViews } from "@/lib/attention-record-views";
 import { companyProjectsQuery } from "@/lib/company-projects-query";
 import { NativeControllerContainmentRecovery } from "../components/IssueRecoveryActionCard";
@@ -888,7 +889,7 @@ function IssueAttributionByline({
         {assignee ? (
           <AttributionAvatar label="Assignee" actor={assignee} />
         ) : null}
-        {originator ? (
+        {originator && !(automaxPatch() && assignee && originator.kind === assignee.kind && originator.id === assignee.id) ? ( /* automax patch: same person once */
           <AttributionAvatar
             label="Originating"
             actor={originator}
