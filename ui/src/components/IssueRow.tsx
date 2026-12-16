@@ -1,5 +1,6 @@
 import { requiresExecutionReconciliation } from "@paperclipai/shared";
 import { AxTitle } from "@/automax/title"; // automax patch
+import { AxIssueMeta } from "@/automax/meta"; // automax patch
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { ExternalObjectSummary, Issue, IssueRecoveryAction } from "@paperclipai/shared";
 import { Link } from "@/lib/router";
@@ -371,7 +372,7 @@ export function IssueRow({
             <span data-slot="task-row-title-cluster" className="flex min-w-0 flex-1 items-baseline gap-1.5 sm:items-center">
               {refreshed ? (
                 <CellMarquee cell="task" active={titleFocused} slot="task-row-title" contentSlot="task-row-title-text" tabbable={false} className={cn("min-w-0", isUnread && "font-semibold", titleClassName)}>
-                  <AxTitle title={issue.title} />{titleSuffix}
+                  <AxTitle title={issue.title} />{titleSuffix}<AxIssueMeta issue={issue} />
                 </CellMarquee>
               ) : <span
                 data-slot="task-row-title"
@@ -381,7 +382,7 @@ export function IssueRow({
                   titleClassName,
                 )}
               >
-                <AxTitle title={issue.title} />{titleSuffix}
+                <AxTitle title={issue.title} />{titleSuffix}<AxIssueMeta issue={issue} />
               </span>}
               {stableLayout && recoveryIndicator ? (
                 <span data-slot="task-row-recovery">
@@ -499,7 +500,7 @@ export function IssueRow({
             data-slot="task-row-title"
             className={cn("min-w-0 line-clamp-2 text-sm sm:truncate sm:line-clamp-none", isUnread && "font-semibold", titleClassName)}
           >
-            <AxTitle title={issue.title} />{titleSuffix}
+            <AxTitle title={issue.title} />{titleSuffix}<AxIssueMeta issue={issue} />
           </span>
           {recoveryIndicator}
         </span>
