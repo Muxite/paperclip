@@ -1,4 +1,6 @@
 import { CoordinatorRelativeTime } from "@/components/coordinator/CoordinatorRelativeTime";
+import { automaxPatch } from "@/automax/runner"; // automax patch
+import { AgentNameChip } from "@/automax/agentIdentity"; // automax patch
 import { useAgentChatRead } from "@/hooks/useAgentChatRead";
 import { Link } from "@/lib/router";
 import { useCoordinatorPresentation } from "@/components/coordinator/CoordinatorPresentation";
@@ -96,7 +98,7 @@ export function TaskChatAgentIdentity({
   const identity = (
     <>
       <span data-testid="task-chat-agent-avatar"><AgentAvatar agent={agent} name={agentName} size={24} /></span>
-      <span className="text-sm font-semibold text-foreground">{agentName}</span>
+      <span className="text-sm font-semibold text-foreground">{automaxPatch() ? <AgentNameChip name={agentName} adapterType={(agent as { adapterType?: string } | undefined)?.adapterType} /> /* automax patch */ : agentName}</span>
     </>
   );
   const className = "flex items-center gap-2 px-1";

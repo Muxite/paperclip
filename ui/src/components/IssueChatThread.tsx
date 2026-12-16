@@ -1,4 +1,6 @@
 import { createUuid } from "@/lib/uuid";
+import { AgentNameChip } from "@/automax/agentIdentity"; // automax patch
+import { automaxPatch } from "@/automax/runner"; // automax patch
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
 import { useCurrentAccountGuard } from "../hooks/useAccountBoundMutation";
 import { resolveIssueChatHumanAuthor } from "@/lib/issue-chat-human-author";
@@ -2631,7 +2633,7 @@ function IssueChatAssistantMessage({
               )}
             </span>
             <span className="text-sm font-medium text-foreground">
-              {authorName}
+              {automaxPatch() && agentId && authorName ? <AgentNameChip name={authorName} adapterType={agentMap?.get(agentId)?.adapterType} /> /* automax patch */ : authorName}
             </span>
             {/* Reads as "Fable · for Dotta" beside the author name (the open cross-task write design (attribution)). */}
             {attribution ? (
@@ -2704,7 +2706,7 @@ function IssueChatAssistantMessage({
               onClick={() => setFolded((v) => !v)}
             >
               <span className="text-sm font-medium text-foreground">
-                {authorName}
+                {automaxPatch() && agentId && authorName ? <AgentNameChip name={authorName} adapterType={agentMap?.get(agentId)?.adapterType} /> /* automax patch */ : authorName}
               </span>
               <SourceTrustBadge
                 sourceTrust={sourceTrust}
@@ -2729,7 +2731,7 @@ function IssueChatAssistantMessage({
           ) : (
             <div className="mb-1.5 flex items-center gap-2">
               <span className="text-sm font-medium text-foreground">
-                {authorName}
+                {automaxPatch() && agentId && authorName ? <AgentNameChip name={authorName} adapterType={agentMap?.get(agentId)?.adapterType} /> /* automax patch */ : authorName}
               </span>
               <SourceTrustBadge
                 sourceTrust={sourceTrust}

@@ -1,4 +1,6 @@
 import { AgentAvatar, type AvatarAgent } from "../AgentAvatar";
+import { automaxPatch } from "@/automax/runner"; // automax patch
+import { AgentNameChip } from "@/automax/agentIdentity"; // automax patch
 import { useState } from "react";
 import { Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -122,7 +124,7 @@ export function TaskChatDescriptionBubble({ brief }: TaskChatDescriptionBubblePr
       {!isHuman && brief.authorName ? (
         <span className="flex items-center gap-2 px-1">
           <AgentAvatar agent={brief.agent} name={brief.authorName} size={24} />
-          <span className="text-sm font-semibold text-foreground">{brief.authorName}</span>
+          <span className="text-sm font-semibold text-foreground">{automaxPatch() ? <AgentNameChip name={brief.authorName} adapterType={(brief.agent as { adapterType?: string } | undefined)?.adapterType} /> /* automax patch */ : brief.authorName}</span>
         </span>
       ) : null}
       <div

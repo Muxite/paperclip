@@ -1,4 +1,8 @@
 import { AgentIdentity } from "@/components/AgentIdentity";
+import { AxTitle } from "@/automax/title"; // automax patch
+import { AgentNameChip } from "@/automax/agentIdentity"; // automax patch
+import { automaxPatch } from "@/automax/runner"; // automax patch
+import { AgentAvatar } from "@/components/AgentAvatar"; // automax patch
 import { memo, useMemo } from "react";
 import { Link } from "@/lib/router";
 import { useQueries, useQuery } from "@tanstack/react-query";
@@ -210,7 +214,7 @@ export const AgentRunCard = memo(function AgentRunCard({
           aria-label={`${run.agentName} — ${statusLabel}. View run`}
           className="flex min-w-0 items-center gap-2 rounded-md text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <AgentIdentity agent={{ id: run.agentId, name: run.agentName, appearance: run.agentAppearance }} size="sm" className="gap-2 font-medium" />
+          {automaxPatch() ? <span className="flex min-w-0 items-center gap-2"><AgentAvatar agent={{ id: run.agentId, name: run.agentName, appearance: run.agentAppearance }} size={20} /><AgentNameChip name={run.agentName} /></span> /* automax patch */ : <AgentIdentity agent={{ id: run.agentId, name: run.agentName, appearance: run.agentAppearance }} size="sm" className="gap-2 font-medium" />}
         </Link>
 
         {run.issueId ? (
@@ -227,7 +231,7 @@ export const AgentRunCard = memo(function AgentRunCard({
                   className="self-center"
                   title={issue ? `Task ${taskStatus.replace(/_/g, " ")}` : undefined}
                 />
-                <span className="truncate">{taskTitle}</span>
+                <span className="truncate"><AxTitle title={taskTitle} />{/* automax patch */}</span>
               </span>
               <span className="shrink-0 font-mono text-(length:--text-micro) text-muted-foreground">{issue?.identifier ?? run.issueId.slice(0, 8)}</span>
             </span>
