@@ -18,11 +18,15 @@ import { PluginSlotOutlet, usePluginSlots } from "@/plugins/slots";
 import { PluginLauncherOutlet, usePluginLaunchers } from "@/plugins/launchers";
 import { cn } from "../lib/utils";
 import { useCoordinatorPresentation } from "./coordinator/CoordinatorPresentation";
+import { DensityButton } from "@/automax/DensityButton"; // automax patch
+import { automaxPatch } from "@/automax/runner"; // automax patch
+import { plainTitle } from "@/automax/title"; // automax patch
 
 type GlobalToolbarContext = { companyId: string | null; companyPrefix: string | null };
 
 const MAX_TASK_TITLE_CHARACTERS = 48;
 function taskTitleLabel(title: string) {
+  if (automaxPatch()) return plainTitle(title); // automax patch: wrap instead of cutting
   const characters = Array.from(title);
   return characters.length > MAX_TASK_TITLE_CHARACTERS
     ? `${characters.slice(0, MAX_TASK_TITLE_CHARACTERS - 1).join("")}…`
@@ -51,6 +55,7 @@ function GlobalToolbar({
   return (
     <div className="ml-auto flex shrink-0 items-center gap-1 pl-2 empty:hidden">
       {pageToolbar}
+      <DensityButton />{/* automax patch */}
       {slots.length > 0 ? (
         <PluginSlotOutlet slotTypes={["globalToolbarButton"]} context={context} className="flex items-center gap-1" />
       ) : null}
@@ -110,6 +115,7 @@ export function BreadcrumbBar({ taskDetailLayout = false, showPropertiesToggle =
     return (
       <div className="h-(--sz-60px) shrink-0 flex items-center border-b border-border px-2">
         {mobileToolbar}
+        <DensityButton />{/* automax patch */}
       </div>
     );
   }

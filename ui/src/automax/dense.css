@@ -1,0 +1,215 @@
+/* automax patch: phone density (see density.ts). Unlayered on purpose: it must beat
+   Tailwind's utilities layer. Everything is gated on the html data attributes that
+   density.ts sets, so "L" (normal) and desktop keep upstream's look. */
+
+/* Condensed type: Android ships Roboto Condensed as "sans-serif-condensed". */
+html[data-ax-font="condensed"] {
+  --ax-font: "sans-serif-condensed", "Roboto Condensed", "Arial Narrow", "InterVariable", "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+html[data-ax-font="condensed"]:not([data-ax-density="normal"]) :is(body, .font-sans, .font-heading, button, input, textarea, select) {
+  font-family: var(--ax-font);
+}
+html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
+  letter-spacing: -0.01em;
+}
+
+@media (max-width: 767px) {
+  html[data-ax-density]:not([data-ax-density="normal"]) {
+    /* px tokens upstream uses for tiny labels: make them follow the root size */
+    --text-nano: 0.78rem;
+    --text-micro: 0.85rem;
+    --text-compact: 0.95rem;
+    --tracking-label: 0.02em;
+    --tracking-eyebrow: 0.04em;
+    --tracking-caps: 0.06em;
+    --sz-60px: 2.75rem;
+  }
+
+  /* Titles wrap (up to 3 lines) instead of ending in "…". Elements that are flex or
+     grid containers keep upstream's single line: -webkit-box would break them. */
+  html[data-ax-density]:not([data-ax-density="normal"]) :is(.truncate, .line-clamp-1):not(.flex, .inline-flex, .grid, [data-ax-keep-line]) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .line-clamp-2 {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+
+  /* The bottom tab bar: icons and label closer, bar shorter. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav > div {
+    height: 3.25rem;
+  }
+}
+
+/* De-boilerplated titles: "[slug] rest" renders the slug as a coloured chip. */
+.ax-slug-chip {
+  display: inline-block;
+  margin-inline-end: 0.3em;
+  padding: 0 0.3em;
+  border-radius: 0.2rem;
+  font-size: 0.82em;
+  font-weight: 700;
+  line-height: 1.35;
+  vertical-align: 0.06em;
+  white-space: nowrap;
+  color: var(--ax-chip-fg, #fff);
+  background: var(--ax-chip-bg, #6d28d9);
+}
+
+/* ── Phone layout, dense levels only ───────────────────────────────────────── */
+@media (max-width: 767px) {
+  /* Page header: one short row that may grow to two lines for a long task title. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .h-\(--sz-60px\).border-b {
+    height: auto;
+    min-height: 2.75rem;
+    padding-block: 0.15rem;
+  }
+  /* A task page's header names the task; its parent is one tap away on the page. */
+  html[data-ax-density]:not([data-ax-density="normal"]) [data-slot="breadcrumb-list"]:has([data-slot="task-title-identifier"]) > :is([data-slot="breadcrumb-item"]:not(:last-child), [data-slot="breadcrumb-separator"]) {
+    display: none;
+  }
+  /* Filter toolbars: one sideways-scrolling row instead of three stacked rows. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you [role="toolbar"] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0.3rem;
+    scrollbar-width: none;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you [role="toolbar"] > * { flex-shrink: 0; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you [role="toolbar"] > .min-w-44 { min-width: 7rem; flex: 0 0 7rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you [role="toolbar"] select { font-size: 0.85rem; }
+  /* Composer: the empty editor is one line, not a tall box. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .min-h-\(--sz-48px\) { min-height: 1.6rem; }
+
+  /* Task rows: shorter, titles wrap, read titles stay bright. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .task-row-refreshed {
+    height: auto;
+    min-height: 2rem;
+    padding-block: 0.3rem;
+    --task-row-padding-inline: 0.6rem;
+    --task-row-title-leading: 1.25;
+    --task-row-title-color-read: color-mix(in oklab, var(--foreground) 88%, transparent);
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .task-row-refreshed :is([data-slot="task-row-title"], .cell-marquee, .cell-marquee-viewport) {
+    white-space: normal;
+    text-overflow: clip;
+    mask-image: none;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .task-row-refreshed .cell-marquee-content {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    transform: none !important;
+  }
+
+  /* Task page: title no longer three lines of 30px type. */
+  html[data-ax-density]:not([data-ax-density="normal"]) [data-testid="issue-detail-header"] :is(h1, h2) {
+    font-size: 1.2rem;
+    line-height: 1.25;
+  }
+
+  /* Needs You cards: one tight block each, coloured edge by kind, whole card opens. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you { row-gap: 0.5rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you > * + * { margin-block-start: 0.5rem !important; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card {
+    position: relative;
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.3rem;
+    border-inline-start: 4px solid #f59e0b;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card > * + * { margin-block-start: 0.3rem !important; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-kind="problem"] { border-inline-start-color: #ef4444; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] { border-inline-start-color: #8b5cf6; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card :is(h2, h3) {
+    font-size: 1rem;
+    line-height: 1.25;
+    font-weight: 700;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card [data-decision-footer] {
+    padding-block-start: 0.2rem;
+    row-gap: 0.3rem;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card [data-decision-actions] :is(button, a):is([data-slot="button"], [data-variant]) {
+    height: 1.6rem;
+    padding-inline: 0.5rem;
+  }
+  /* A task in review: the panel only repeats "In review · Assigned to you" and the
+     footer link repeats the heading's title. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card:is([data-card-type="review_task"], [data-card-type="blocked_task"], [data-card-type="failed_run"], [data-card-type="recovery"]) [data-ax-task-link-title] { display: none; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] [data-needs-you-panel] { display: none; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] [data-decision-actions] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] [data-decision-actions] :is(button, a)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] :is([data-attention-context], [data-attention-task-link]) {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Composer: shorter empty box, picker chips may wrap instead of cutting names. */
+  html[data-ax-density]:not([data-ax-density="normal"]) [data-testid="task-chat-composer-selection"] {
+    flex-wrap: wrap;
+    border-radius: 0.5rem;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) [data-testid="task-chat-composer-selection"] button {
+    height: auto;
+    min-height: 1.75rem;
+    padding-inline: 0.4rem;
+  }
+}
+
+/* Agent chips everywhere (all sizes): name colour already set inline. */
+[data-automax="agent-chip"] { font-size: 0.95em; }
+
+/* Upstream floors every touch control at 44px; dense levels trade that for rows. */
+@media (pointer: coarse) {
+  html[data-ax-density]:not([data-ax-density="normal"]) :is(button, [role="button"], input, select, textarea, [data-slot="select-trigger"]) {
+    min-height: 2.15rem;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) :is([data-slot="toggle"], [data-slot="checkbox"], [data-slot="icon-button"], [data-size="xs"], [data-size="icon-xs"], [data-size="icon-sm"], input[type="checkbox"], input[type="radio"], textarea[data-autosize-title]) {
+    min-height: 0;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card [data-decision-actions] :is(button, a) {
+    min-height: 0;
+  }
+}
+
+/* Needs You, task-in-review card: two lines. The task id takes the type label's
+   place in the top row ("AUT-261 ↗ … 2h ago ⋯"), the title is the second line. */
+@media (max-width: 767px) {
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you .space-y-3 > :not(:first-child) { margin-block-start: 0.35rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] [data-attention-type-label] { visibility: hidden; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] [data-decision-footer] {
+    position: absolute;
+    top: 0.4rem;
+    left: 0.6rem;
+    padding: 0;
+    z-index: 1;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] h2 { margin-block-start: 0.15rem; }
+}
+
+/* Pin, unpin and drag handles sit on every row on touch screens and eat the title's
+   width. Dense levels hide them; size L brings them back for rearranging. */
+@media (max-width: 767px) {
+  html[data-ax-density]:not([data-ax-density="normal"]) :is(.agent-chat-pin, button[aria-label^="Unpin "], button[aria-label^="Pin "], button[aria-label^="Reorder pinned "]) { display: none; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .agent-pin-row .agent-pin-text { mask-image: none; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .agent-roster-identity { padding-block: 0.35rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .agent-roster-identity .truncate { -webkit-line-clamp: 2; line-clamp: 2; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .design-sidebar-item { min-height: 1.9rem; padding-block: 0.15rem; }
+}

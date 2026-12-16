@@ -38,6 +38,8 @@ import { adoptHardLoadChatBootstrap } from "./lib/issue-chat-bootstrap";
 import { hasPendingWrites, subscribePendingWrites } from "./lib/reload-safety";
 import "@mdxeditor/editor/style.css";
 import "./index.css";
+import "./automax/dense.css"; // automax patch
+import { startDensity } from "./automax/density"; // automax patch
 
 initPluginBridge(React, ReactDOM);
 
@@ -47,6 +49,7 @@ initPluginBridge(React, ReactDOM);
 startPerfMeasureReaper();
 
 startChunkLoadRecovery();
+startDensity(); // automax patch: phone density before first paint
 
 // The global mutation error toast is raised from the MutationCache, outside
 // React; the bridge below hands it the ToastProvider's pushToast.
