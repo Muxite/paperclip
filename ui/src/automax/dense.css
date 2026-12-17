@@ -662,3 +662,57 @@ html:not([data-ax-density="normal"]) main:has(.ax-metrics) [data-slot="card"]:ha
 .dark .ax-stale-amber { color: #fbbf24; }
 .dark .ax-stale-red { color: #f87171; }
 .ax-row-age, .ax-act-age, [data-slot="task-row-timestamp"], time { font-variant-numeric: tabular-nums; }
+
+/* ── round 6: site-wide hyperdense at XS/S ─────────────────────────────────
+   Every page: section spacing collapses to a hairline-sized step, big paddings
+   and margins shrink, headline numbers and page titles stop eating rows. */
+html:not([data-ax-density="normal"]) main [class*="space-y-"] > :not(:last-child) { margin-block-end: 0.35rem !important; }
+html:not([data-ax-density="normal"]) main [class*="space-y-"] > * + * { margin-block-start: 0 !important; }
+html:not([data-ax-density="normal"]) main :is(.gap-4, .gap-5, .gap-6, .gap-8, .gap-10, .gap-12) { gap: 0.4rem !important; }
+html:not([data-ax-density="normal"]) main :is(.gap-y-4, .gap-y-6, .gap-y-8) { row-gap: 0.4rem !important; }
+html:not([data-ax-density="normal"]) main :is(.p-4, .p-5, .p-6, .p-8, .p-10) { padding: 0.45rem !important; }
+html:not([data-ax-density="normal"]) main :is(.px-4, .px-5, .px-6, .px-8) { padding-inline: 0.5rem !important; }
+html:not([data-ax-density="normal"]) main :is(.py-3, .py-4, .py-5, .py-6, .py-8, .py-10, .py-12, .py-16, .py-20, .py-24) { padding-block: 0.3rem !important; }
+html:not([data-ax-density="normal"]) main :is(.pt-4, .pt-6, .pt-8, .pt-10, .pt-12) { padding-top: 0.3rem !important; }
+html:not([data-ax-density="normal"]) main :is(.pb-4, .pb-6, .pb-8, .pb-10, .pb-12) { padding-bottom: 0.3rem !important; }
+html:not([data-ax-density="normal"]) main :is(.mt-3, .mt-4, .mt-5, .mt-6, .mt-8, .mt-10, .mt-12) { margin-top: 0.3rem !important; }
+html:not([data-ax-density="normal"]) main :is(.mb-3, .mb-4, .mb-5, .mb-6, .mb-8, .mb-10, .mb-12) { margin-bottom: 0.3rem !important; }
+html:not([data-ax-density="normal"]) main :is(.my-4, .my-6, .my-8, .my-10, .my-12) { margin-block: 0.3rem !important; }
+html:not([data-ax-density="normal"]) main :is(.min-h-40, .min-h-48, .min-h-60, .min-h-64, .min-h-80, .min-h-96, .min-h-\[200px\], .min-h-\[240px\], .min-h-\[300px\], .min-h-\[400px\]) { min-height: 0 !important; }
+html:not([data-ax-density="normal"]) main h1 { font-size: 1.05rem !important; line-height: 1.25 !important; margin-block: 0 !important; }
+html:not([data-ax-density="normal"]) main h2 { font-size: 0.92rem !important; line-height: 1.25 !important; }
+html:not([data-ax-density="normal"]) main :is(.text-2xl, .text-3xl, .text-4xl) { font-size: 1.1rem !important; line-height: 1.2 !important; }
+html:not([data-ax-density="normal"]) main [data-slot="card"] { padding: 0.35rem 0.45rem !important; gap: 0.2rem !important; }
+html:not([data-ax-density="normal"]) main [data-slot="card"] :is([data-slot="card-header"], [data-slot="card-content"], [data-slot="card-footer"]) { padding: 0 !important; gap: 0.2rem !important; }
+html:not([data-ax-density="normal"]) main :is(.rounded-xl, .rounded-2xl, .rounded-lg):is(.border, [data-slot="card"]) { border-radius: 0.25rem !important; }
+html:not([data-ax-density="normal"]) main [role="tablist"] { min-height: 0; height: auto; padding: 0.1rem !important; gap: 0.1rem; }
+html:not([data-ax-density="normal"]) main [role="tablist"] [role="tab"] { padding: 0.15rem 0.45rem !important; font-size: 0.74rem; height: auto; }
+/* form fields: label and control share tight rhythm */
+html:not([data-ax-density="normal"]) main :is(input:not([type="checkbox"]):not([type="radio"]), select, [data-slot="select-trigger"]) { height: 1.85rem !important; min-height: 0 !important; padding-block: 0 !important; }
+html:not([data-ax-density="normal"]) main textarea { min-height: 2.4rem !important; }
+html:not([data-ax-density="normal"]) main label { margin-bottom: 0 !important; }
+/* big empty-state icons */
+html:not([data-ax-density="normal"]) main :is(.size-12, .size-16, .h-12.w-12, .h-16.w-16) { width: 1.6rem !important; height: 1.6rem !important; }
+/* agent detail: metric tiles become a 4-across strip, modules lose their inset */
+html:not([data-ax-density="normal"]) { --agent-detail-tile-min-h: 0px; --agent-detail-module-inset: 0.35rem; --agent-detail-band-gap: 0.4rem; --agent-detail-module-gap: 0.3rem; }
+html:not([data-ax-density="normal"]) main :has(> [class*="agent-detail-tile-min-h"]) { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 0.25rem !important; }
+html:not([data-ax-density="normal"]) main [class*="agent-detail-tile-min-h"] :is(.text-2xl, .text-3xl) { font-size: 0.95rem !important; }
+html:not([data-ax-density="normal"]) main [class*="agent-detail-tile-min-h"] { font-size: 0.7rem; }
+/* artifacts: preview cards two-up on phones, three-up and more on desktop */
+html:not([data-ax-density="normal"]) main .grid:has(> * .aspect-video) { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)) !important; gap: 0.3rem !important; }
+html:not([data-ax-density="normal"]) main .grid:has(> * .aspect-video) .aspect-video { aspect-ratio: 2 / 1; }
+/* chat picker: full width, top-aligned */
+html:not([data-ax-density="normal"]) main .mx-auto.max-w-xl.justify-center { justify-content: flex-start !important; max-width: none !important; padding: 0.3rem 0.4rem !important; gap: 0.4rem !important; }
+html:not([data-ax-density="normal"]) main .mx-auto.max-w-xl.justify-center h1 + p { display: none; }
+html:not([data-ax-density="normal"]) main .grid.grid-cols-1.md\:grid-cols-2.xl\:grid-cols-3 { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)) !important; gap: 0.3rem !important; }
+html:not([data-ax-density="normal"]) main .grid.grid-cols-1.md\:grid-cols-2.xl\:grid-cols-3 > * .relative:first-child { max-height: 6rem; overflow: hidden; }
+html:not([data-ax-density="normal"]) main .grid.grid-cols-1.md\:grid-cols-2.xl\:grid-cols-3 > * .p-3 { padding: 0.25rem 0.35rem !important; }
+/* page descriptions under titles: one muted line */
+html:not([data-ax-density="normal"]) main :is(h1, h2) + p { font-size: 0.72rem !important; margin-top: 0 !important; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+/* artifacts tile grid: two-up tiles on phones; the paper-stack preview is scaled as one piece */
+html:not([data-ax-density="normal"]) { --artifact-grid: repeat(auto-fill, minmax(10.5rem, 1fr)); --artifact-tile-h: auto; }
+html:not([data-ax-density="normal"]) main ul.grid.gap-7 { gap: 0.3rem !important; }
+html:not([data-ax-density="normal"]) main .artifact-tile { gap: 0.15rem !important; padding: 0.2rem !important; overflow: hidden; }
+html:not([data-ax-density="normal"]) main .artifact-tile > :first-child { zoom: 0.5; }
+html:not([data-ax-density="normal"]) main .artifact-tile > :not(:first-child) { font-size: 0.74rem !important; line-height: 1.25 !important; }
+html:not([data-ax-density="normal"]) main .artifact-tile :is(.text-base, .text-lg, .text-sm) { font-size: 0.78rem !important; line-height: 1.25 !important; -webkit-line-clamp: 2; }
