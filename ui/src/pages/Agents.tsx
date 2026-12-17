@@ -1,6 +1,7 @@
 import { PrimaryAgentIndicator } from "@/components/primary-agent/PrimaryAgentPresentation";
 import { automaxPatch } from "@/automax/runner"; // automax patch
 import { AdapterMark } from "@/components/AdapterMark"; // automax patch
+import { AxAgentFacts } from "@/automax/agentFacts"; // automax patch
 import { AgentBulkRoster } from "@/components/agents/AgentBulkRoster";
 import { AgentRosterFilters, useAgentRosterFilters } from "@/components/agents/AgentRosterFilters";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -405,7 +406,7 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
       <div key={agent.id} className="agent-pin-row agent-roster-pin-row group/agent-pin relative">
       <EntityRow
         title={agent.name}
-        titleAccessory={<>{automaxPatch() ? <AdapterMark type={agent.adapterType} className="size-3.5 shrink-0" /> : null}{/* automax patch: driver logo */}<PrimaryAgentIndicator agentId={agent.id} companyId={agent.companyId} /></>}
+        titleAccessory={<>{automaxPatch() ? <AdapterMark type={agent.adapterType} className="size-3.5 shrink-0" /> : null}{/* automax patch: driver logo */}<PrimaryAgentIndicator agentId={agent.id} companyId={agent.companyId} /><AxAgentFacts agent={agent} />{/* automax patch */}</>}
         titleClassName="agent-pin-text flex-1"
         titleTextClassName="truncate"
         subtitleClassName="truncate"

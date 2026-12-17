@@ -10,11 +10,11 @@ function phone(matches: boolean) {
 afterEach(() => { localStorage.clear(); vi.unstubAllGlobals(); document.documentElement.removeAttribute("style"); });
 
 describe("density", () => {
-  it("defaults to dense on phones and upstream size on desktop", () => {
+  it("defaults to dense on phones and one step denser on desktop", () => {
     phone(true);
     expect(currentDensity()).toBe("s");
     phone(false);
-    expect(currentDensity()).toBe("normal");
+    expect(currentDensity()).toBe("m");
   });
   it("keeps the stored choice and sets the root size", () => {
     phone(true);

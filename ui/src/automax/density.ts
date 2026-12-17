@@ -24,11 +24,11 @@ function isPhone(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
 }
 
-/** Stored choice, else dense on phones and upstream size on wider screens. */
+/** Stored choice, else S on phones and M (one step denser than upstream) on wider screens. */
 export function currentDensity(): Density {
   const stored = read(DENSITY_KEY);
   if (stored && stored in DENSITY_ROOT_PX) return stored as Density;
-  return isPhone() ? "s" : "normal";
+  return isPhone() ? "s" : "m";
 }
 
 export function currentFont(): FontChoice {

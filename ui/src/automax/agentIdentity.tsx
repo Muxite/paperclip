@@ -18,7 +18,8 @@ export function shortModel(model: string | null | undefined): string {
 
 export function agentColorStyle(name: string): CSSProperties {
   const hue = nameHue(name);
-  return { color: `hsl(${hue} 85% 72%)`, backgroundColor: `hsl(${hue} 70% 45% / 0.22)`, borderColor: `hsl(${hue} 70% 55% / 0.55)` };
+  // Text colour comes from dense.css by theme (light text on dark, dark text on light).
+  return { ["--ax-hue" as string]: String(hue), backgroundColor: `hsl(${hue} 70% 45% / 0.2)`, borderColor: `hsl(${hue} 70% 50% / 0.55)` } as CSSProperties;
 }
 
 /** Coloured name pill with the driver logo in front. */

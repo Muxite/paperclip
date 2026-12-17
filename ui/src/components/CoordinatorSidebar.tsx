@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { plainTitle } from "@/automax/title"; // automax patch
 import { AxRecentMeta } from "@/automax/meta"; // automax patch
+import { AxSidebarRoster } from "@/automax/SidebarRoster"; // automax patch
 import { useQuery } from "@tanstack/react-query";
 import { Inbox, Boxes, CircleCheck, Compass, FolderOpen, History, LayoutDashboard, MessageCircle, MoreHorizontal, Network, Pin, PinOff, Plus, Repeat, Search, Settings, SquarePen, Unplug, type LucideIcon } from "lucide-react";
 import type { Agent, IssueSummary, Project } from "@paperclipai/shared";
@@ -249,6 +250,7 @@ export function CoordinatorSidebar({ children }: { children?: ReactNode }) {
               </SidebarProjectTasks>)}
         </RecentNavigationList>
       </SidebarSection></div>}
+      <AxSidebarRoster />{/* automax patch */}
       {children}
     </nav>
   </aside></TruncatedTextMarqueeProvider></FlyoutAppearanceProvider>;

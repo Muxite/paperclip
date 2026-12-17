@@ -13,7 +13,7 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
   letter-spacing: -0.01em;
 }
 
-@media (max-width: 767px) {
+@media all { /* every width (round 3: desktop too) */
   html[data-ax-density]:not([data-ax-density="normal"]) {
     /* px tokens upstream uses for tiny labels: make them follow the root size */
     --text-nano: 0.78rem;
@@ -42,10 +42,6 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
     line-clamp: 3;
   }
 
-  /* The bottom tab bar: icons and label closer, bar shorter. */
-  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav > div {
-    height: 3.25rem;
-  }
 }
 
 /* De-boilerplated titles: "[slug] rest" renders the slug as a coloured chip. */
@@ -64,17 +60,7 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
 }
 
 /* ── Phone layout, dense levels only ───────────────────────────────────────── */
-@media (max-width: 767px) {
-  /* Page header: one short row that may grow to two lines for a long task title. */
-  html[data-ax-density]:not([data-ax-density="normal"]) .h-\(--sz-60px\).border-b {
-    height: auto;
-    min-height: 2.75rem;
-    padding-block: 0.15rem;
-  }
-  /* A task page's header names the task; its parent is one tap away on the page. */
-  html[data-ax-density]:not([data-ax-density="normal"]) [data-slot="breadcrumb-list"]:has([data-slot="task-title-identifier"]) > :is([data-slot="breadcrumb-item"]:not(:last-child), [data-slot="breadcrumb-separator"]) {
-    display: none;
-  }
+@media all { /* every width (round 3: desktop too) */
   /* Filter toolbars: one sideways-scrolling row instead of three stacked rows. */
   html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you [role="toolbar"] {
     flex-wrap: nowrap;
@@ -191,7 +177,7 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
 
 /* Needs You, task-in-review card: two lines. The task id takes the type label's
    place in the top row ("AUT-261 ↗ … 2h ago ⋯"), the title is the second line. */
-@media (max-width: 767px) {
+@media all { /* every width (round 3: desktop too) */
   html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you .space-y-3 > :not(:first-child) { margin-block-start: 0.35rem; }
   html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] [data-attention-type-label] { visibility: hidden; }
   html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-type="review_task"] [data-decision-footer] {
@@ -249,15 +235,9 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
 }
 .ax-kind-icon { display: inline-block; width: 1em; height: 1em; margin-inline-end: 0.25em; vertical-align: -0.12em; }
 
-@media (max-width: 767px) {
+@media all { /* every width (round 3: desktop too) */
   html[data-ax-density]:not([data-ax-density="normal"]) .ax-meta { display: inline; }
 
-  /* Chrome: shorter header and tab bar. */
-  html[data-ax-density]:not([data-ax-density="normal"]) { --sz-60px: 2.3rem; }
-  html[data-ax-density]:not([data-ax-density="normal"]) .h-\(--sz-60px\).border-b { min-height: 2.3rem; }
-  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav > div { height: 2.7rem; }
-  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav :is(a, button) { gap: 0.05rem; min-height: 0; }
-  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav svg { width: 1.05rem; height: 1.05rem; }
 
   /* Every marquee label (sidebar, lists) wraps like the task rows do. */
   html[data-ax-density]:not([data-ax-density="normal"]) :is(.cell-marquee, .cell-marquee-viewport) { white-space: normal; text-overflow: clip; mask-image: none; }
@@ -295,13 +275,6 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
   html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card[data-card-kind="problem"] { background: color-mix(in oklab, #ef4444 8%, var(--card)); }
 
   /* Sidebar: main destinations as a 2-column grid; recents smaller and wrapped. */
-  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-primary.my-2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.15rem;
-    margin-block: 0.2rem;
-  }
-  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-primary.my-2 > :is([data-sortable], div:has(> [data-sortable])) { grid-column: 1 / -1; }
   html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-item { min-height: 1.7rem; padding-block: 0.1rem; }
   html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-recents { font-size: 0.88rem; }
   html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-brand { min-height: 0; padding-block: 0.2rem; }
@@ -315,7 +288,7 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
   html[data-ax-density]:not([data-ax-density="normal"]) .w-60:has(> .coordinator-sidebar) { width: min(82vw, 22rem); }
 }
 .ax-chip > *, .ax-id, .ax-meta .ax-chip { font-size: 0.74em; } .ax-chip > * { font-size: inherit !important; } .ax-meta .ax-chip { line-height: 1.45; }
-@media (max-width: 767px) {
+@media all { /* every width (round 3: desktop too) */
   /* Dashboard run cards: agent + time on one row, the task below, colour by run status. */
   html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-agent-card { border-radius: 0.25rem; border-inline-start-width: 3px; }
   html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-agent-card[data-run-status="running"] { border-inline-start-color: #22c55e; }
@@ -333,7 +306,105 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
 }
 
 /* Sidebar recents: agent/project/cost line drops under the title. */
-@media (max-width: 767px) {
+@media all { /* every width (round 3: desktop too) */
   html[data-ax-density]:not([data-ax-density="normal"]) :is(a, div):has(> .ax-recent-meta) { flex-wrap: wrap; row-gap: 0.1rem; height: auto; }
   html[data-ax-density]:not([data-ax-density="normal"]) .ax-recent-meta { order: 99; flex-basis: 100%; padding-left: 1.6rem; display: flex; flex-wrap: wrap; gap: 0.2rem; }
 }
+
+/* Top strip: live company facts in every header (all widths). */
+.ax-topstrip { display: flex; align-items: center; gap: 0.2rem; min-width: 0; overflow-x: auto; scrollbar-width: none; margin-left: auto; padding-right: 0.25rem; }
+.ax-topstrip::-webkit-scrollbar { display: none; }
+.ax-stat { display: inline-flex; align-items: center; gap: 0.15rem; height: 1.6rem; padding: 0 0.35rem; border: 1px solid; border-radius: 0.3rem;
+  font: 700 0.72rem/1 ui-monospace, "Roboto Mono", monospace; white-space: nowrap; text-decoration: none; flex-shrink: 0; }
+.ax-stat:hover { filter: brightness(1.25); }
+.ax-face { margin-left: -0.3rem; border-radius: 999px; box-shadow: 0 0 0 1.5px var(--background); }
+.ax-stat .ax-face:first-of-type { margin-left: 0.1rem; }
+.ax-pulse { width: 0.45rem; height: 0.45rem; border-radius: 999px; background: currentColor; animation: ax-pulse 1.4s ease-in-out infinite; }
+@keyframes ax-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.7); } }
+@media (max-width: 767px) {
+  .ax-topstrip .ax-wide { display: none; }
+  .ax-topstrip .ax-face:nth-of-type(n + 3) { display: none; }
+  .ax-stat { height: 1.45rem; padding: 0 0.25rem; font-size: 0.68rem; }
+}
+
+/* Phone-only chrome (moved out of the all-width blocks in round 3). */
+@media (max-width: 767px) {
+  /* The bottom tab bar: icons and label closer, bar shorter. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav > div {
+    height: 3.25rem;
+  }
+  /* Page header: one short row that may grow to two lines for a long task title. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .h-\(--sz-60px\).border-b {
+    height: auto;
+    min-height: 2.75rem;
+    padding-block: 0.15rem;
+  }
+  /* A task page's header names the task; its parent is one tap away on the page. */
+  html[data-ax-density]:not([data-ax-density="normal"]) [data-slot="breadcrumb-list"]:has([data-slot="task-title-identifier"]) > :is([data-slot="breadcrumb-item"]:not(:last-child), [data-slot="breadcrumb-separator"]) {
+    display: none;
+  }
+  /* Chrome: shorter header and tab bar. */
+  html[data-ax-density]:not([data-ax-density="normal"]) { --sz-60px: 2.3rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .h-\(--sz-60px\).border-b { min-height: 2.3rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav > div { height: 2.7rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav :is(a, button) { gap: 0.05rem; min-height: 0; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav svg { width: 1.05rem; height: 1.05rem; }
+}
+
+/* Desktop chrome at dense levels: shorter header. */
+@media (min-width: 768px) {
+  html[data-ax-density]:not([data-ax-density="normal"]) { --sz-60px: 2.6rem; }
+}
+
+/* Sidebar roster (agents + projects), every width. */
+.ax-roster { display: flex; flex-direction: column; padding: 0.3rem 0.5rem 0.6rem; font-size: 0.8rem; }
+.ax-roster-head { display: flex; justify-content: space-between; margin: 0.45rem 0.2rem 0.1rem; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground); }
+.ax-roster-head span { font-family: ui-monospace, monospace; letter-spacing: 0; }
+.ax-roster-row { display: flex; align-items: center; gap: 0.3rem; min-height: 1.45rem; padding: 0.05rem 0.25rem; border-radius: 0.25rem; text-decoration: none; color: inherit; }
+.ax-roster-row:hover { background: var(--sidebar-accent, color-mix(in oklab, var(--foreground) 8%, transparent)); }
+.ax-roster-row .ax-dot { flex-shrink: 0; }
+.ax-roster .ax-roster-agent { margin: 0; flex-shrink: 0; max-width: 9.5rem; overflow: hidden; }
+.ax-roster-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.ax-roster-doing { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.72rem; color: var(--muted-foreground); }
+.ax-roster-doing b { color: #22c55e; font-family: ui-monospace, monospace; }
+.ax-roster-num { flex-shrink: 0; font: 700 0.68rem ui-monospace, monospace; color: var(--muted-foreground); }
+.ax-pulse-dot { animation: ax-pulse 1.4s ease-in-out infinite; }
+
+/* Sidebar main destinations as a 2-column grid: phones only (the desktop rail is too narrow). */
+@media (max-width: 767px) {
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-primary.my-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.15rem;
+    margin-block: 0.2rem;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-sidebar .design-sidebar-primary.my-2 > :is([data-sortable], div:has(> [data-sortable])) { grid-column: 1 / -1; }
+}
+
+/* Agent chip text: readable on both themes. */
+[data-automax="agent-chip"] { color: hsl(var(--ax-hue, 220) 70% 30%); }
+.dark [data-automax="agent-chip"] { color: hsl(var(--ax-hue, 220) 85% 72%); }
+/* The roster scrolls inside its own box so Recents keeps its room. */
+.ax-roster { flex-shrink: 0; max-height: 42vh; overflow-y: auto; scrollbar-width: thin; border-top: 1px solid var(--border); }
+
+/* Agents page rows: one-line description, short rows, facts after the name. */
+.ax-agent-facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.15rem; }
+html[data-ax-density]:not([data-ax-density="normal"]) .agent-roster-identity { padding-block: 0.3rem !important; }
+html[data-ax-density]:not([data-ax-density="normal"]) .agent-roster-identity .truncate:not(.agent-pin-text) { -webkit-line-clamp: 1; line-clamp: 1; }
+
+/* Dashboard: smaller number tiles and shorter charts. */
+html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-metric-card,
+html[data-ax-density]:not([data-ax-density="normal"]) [data-slot="metric-card"] { padding: 0.5rem 0.7rem !important; }
+
+/* Dashboard tiles (all widths, all sizes). */
+.ax-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.6rem, 1fr)); gap: 0.3rem; }
+.ax-tile { position: relative; display: flex; flex-direction: column; min-height: 3.3rem; padding: 0.3rem 0.45rem 0.25rem; overflow: hidden;
+  border: 1px solid var(--border); border-top: 3px solid; border-radius: 0.3rem; text-decoration: none; color: inherit; background: var(--card); }
+.ax-tile:hover { filter: brightness(1.1); }
+.ax-tile-value { position: relative; z-index: 1; font: 800 1.15rem/1.1 ui-monospace, "Roboto Mono", monospace; }
+.ax-tile-label { position: relative; z-index: 1; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); }
+.ax-tile-label em { display: block; font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 600; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-spark { position: absolute; inset: auto 0 0 0; width: 100%; height: 1.4rem; opacity: 0.9; }
+/* Big metric cards: smaller at dense levels. */
+html[data-ax-density]:not([data-ax-density="normal"]) .grid.grid-cols-2:has(> a > .h-full .tabular-nums) > a > .h-full { padding: 0.45rem 0.7rem; }
+html[data-ax-density]:not([data-ax-density="normal"]) .grid.grid-cols-2:has(> a > .h-full .tabular-nums) .tabular-nums { font-size: 1.35rem; }
