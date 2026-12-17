@@ -595,3 +595,49 @@ html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-list-row .trunc
 .ax-audit-detail { font-size: 0.7rem; line-height: 1.25; color: var(--muted-foreground); padding-left: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* audit filters: one compact row */
 html[data-ax-density]:not([data-ax-density="normal"]) main:has([aria-label="Audit activity"]) :is(label) { font-size: 0.68rem; margin-bottom: 0; }
+
+/* round 4e: filter bars fold to one row on phones (AxFilterFold) */
+.ax-fold-btn { display: none; }
+@media (max-width: 767px) {
+  html:not([data-ax-density="normal"]) .ax-fold { align-items: center !important; gap: 0.35rem !important; padding-block: 0.3rem !important; }
+  html:not([data-ax-density="normal"]) .ax-fold-btn { display: inline-flex; align-items: center; gap: 0.3rem; height: 1.75rem; padding: 0 0.55rem; border: 1px solid var(--border); border-radius: 0.3rem; font-size: 0.75rem; font-weight: 600; background: var(--card); }
+  html:not([data-ax-density="normal"]) .ax-fold[data-ax-open] .ax-fold-btn { background: color-mix(in oklab, var(--primary) 14%, var(--card)); }
+  html:not([data-ax-density="normal"]) .ax-fold-n { min-width: 1.1rem; padding: 0 0.25rem; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); font-size: 0.65rem; text-align: center; font-variant-numeric: tabular-nums; }
+  html:not([data-ax-density="normal"]) .ax-fold-caret { font-size: 0.6rem; opacity: 0.7; }
+  html:not([data-ax-density="normal"]) .ax-fold:not([data-ax-open]) > :not(.ax-fold-btn):not([data-ax-keep]) { display: none !important; }
+  html:not([data-ax-density="normal"]) .ax-fold [data-ax-keep] { height: 1.75rem; font-size: 0.75rem; }
+}
+
+/* round 4e: every other toolbar is one scrolling row on phones */
+@media (max-width: 767px) {
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) {
+    display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important;
+    gap: 0.3rem !important; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding-block: 0.25rem !important;
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.25rem), transparent);
+  }
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold)::-webkit-scrollbar { display: none; }
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) :is(.flex, .grid, [class*="flex-col"]):not(button):not([role="tab"]):not([role="combobox"]) {
+    display: flex; flex-direction: row !important; flex-wrap: nowrap !important; align-items: center; gap: 0.3rem !important; margin: 0 !important;
+  }
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) > *, html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) :is(button, [role="tab"], [role="combobox"], a) { flex-shrink: 0; }
+  /* search keeps a usable width */
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) :is([data-slot="collection-toolbar-search"], div:has(> input[type="search"]), div:has(> svg + input), div:has(> input[placeholder^="Search"])) { flex: 1 0 9rem !important; min-width: 9rem !important; max-width: 14rem; width: auto !important; }
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) input { height: 1.9rem; }
+  /* icon+text buttons go icon-only (text stays for screen readers) */
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) button:has(> svg):not([role="combobox"]):not([data-slot="select-trigger"]):not([role="tab"]):not([aria-haspopup]):not([data-state]) { font-size: 0 !important; gap: 0 !important; padding-inline: 0.45rem !important; min-width: 1.9rem; }
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) :is(button, [role="tab"], [role="combobox"], [data-slot="select-trigger"]) { height: 1.9rem !important; font-size: 0.74rem; padding-inline: 0.5rem; width: auto !important; }
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) label > span:first-child:not(:only-child) { display: none; }
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) [role="tablist"] { flex-shrink: 0; }
+}
+@media (max-width: 767px) {
+  /* bars holding tabs: search row + one scrolling tab row */
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold):has([role="tablist"]) { flex-wrap: wrap !important; row-gap: 0.15rem !important; mask-image: none; }
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) :has(> [role="tablist"]) { flex-basis: 100%; overflow-x: auto; scrollbar-width: none; }
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) [role="tablist"] { overflow-x: auto; scrollbar-width: none; }
+  /* section heading inside a toolbar: title only */
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) :is(h1, h2, h3) + p { display: none; }
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) :is(h1, h2, h3) { font-size: 0.85rem; white-space: nowrap; }
+}
+@media (max-width: 767px) {
+  html:not([data-ax-density="normal"]) main [data-canonical-toolbar]:not(.ax-fold) .w-full:not(input) { width: auto !important; flex: 0 0 auto; }
+}

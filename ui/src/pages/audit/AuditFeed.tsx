@@ -1,6 +1,7 @@
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { automaxPatch } from "@/automax/runner"; // automax patch
 import { AxAuditLine } from "@/automax/AuditLine"; // automax patch
+import { AxFilterFold } from "@/automax/FilterFold"; // automax patch
 import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Download, ScrollText, ShieldAlert } from "lucide-react";
@@ -616,7 +617,7 @@ export function AuditFeed({
         </div>
       ) : null}
 
-      <div data-canonical-toolbar="audit-activity" role="toolbar" aria-label="Audit filters" className="flex flex-wrap items-end gap-3 border-y border-border py-3">
+      <AxFilterFold count={[agent, responsibleUser, actionDomain, entityType].filter((v) => v !== ALL).length + [entityId, dateFrom, dateTo].filter(Boolean).length} data-canonical-toolbar="audit-activity" role="toolbar" aria-label="Audit filters" className="flex flex-wrap items-end gap-3 border-y border-border py-3">{/* automax patch: folds on phones */}
         {canUseAdvancedControls && !lockedAgentId && !lockedRunId ? (
           <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
             <span>Agent</span>
@@ -741,6 +742,7 @@ export function AuditFeed({
             variant="outline"
             size="sm"
             className="ml-auto"
+            data-ax-keep=""
             onClick={handleExport}
             disabled={exporting || feed.isLoading || items.length === 0}
           >
@@ -748,7 +750,7 @@ export function AuditFeed({
             {exporting ? "Exporting…" : "Export CSV"}
           </Button>
         ) : null}
-      </div>
+      </AxFilterFold>
 
       {recoveringFromAccessDowngrade || fallingBackToAllActivity ? (
         <Card>
