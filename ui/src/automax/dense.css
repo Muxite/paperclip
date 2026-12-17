@@ -423,3 +423,89 @@ html[data-ax-density]:not([data-ax-density="normal"]) .grid.grid-cols-2:has(> a 
 /* Dashboard chart cards: less padding at dense levels. */
 html[data-ax-density]:not([data-ax-density="normal"]) :has(> .ax-tiles) .border.rounded-lg.p-4.space-y-3 { padding: 0.5rem 0.6rem; }
 html[data-ax-density]:not([data-ax-density="normal"]) :has(> .ax-tiles) > .grid { gap: 0.4rem; }
+
+/* ── Round 4: high-density, cardless ─────────────────────────────────────── */
+/* Tabular numerals for every count, cost, time and id we render. */
+.ax-num, .ax-chip, .ax-stat, .ax-id, .ax-roster-num, .ax-tile-value, time, [data-marquee-cell="taskId"], [data-marquee-cell="lastUpdated"] { font-variant-numeric: tabular-nums; }
+
+/* Section line: title, count and link on one small line. */
+.ax-section-line { display: flex; align-items: baseline; gap: 0.35rem; margin: 0 0 0.15rem; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted-foreground); }
+.ax-section-line .ax-num { color: var(--foreground); }
+.ax-section-link { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--muted-foreground); }
+.ax-section-link:hover { color: var(--foreground); }
+.ax-empty { padding: 0.3rem 0.4rem; font-size: 0.8rem; color: var(--muted-foreground); }
+
+/* Flat two-line rows with inset hairlines; a rail only for states worth noticing. */
+.ax-runs { display: flex; flex-direction: column; }
+.ax-row { display: flex; flex-direction: column; gap: 0.05rem; padding: 0.3rem 0.4rem 0.3rem 0.55rem; text-decoration: none; color: inherit; position: relative; }
+.ax-row + .ax-row::before { content: ""; position: absolute; top: 0; left: 1.7rem; right: 0; border-top: 1px solid color-mix(in oklab, var(--border) 80%, transparent); }
+.ax-row:hover { background: color-mix(in oklab, var(--foreground) 5%, transparent); }
+.ax-row-l1 { display: flex; align-items: center; gap: 0.4rem; min-width: 0; font-size: 0.88rem; font-weight: 600; }
+.ax-row-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-row-age { flex-shrink: 0; font-size: 0.72rem; color: var(--muted-foreground); }
+.ax-row-l2 { display: flex; flex-wrap: wrap; gap: 0.25rem; padding-left: 1.35rem; font-size: 0.72rem; color: var(--muted-foreground); }
+.ax-row-l2 i { font-style: normal; opacity: 0.5; }
+.dark .ax-row-l2 { --ax-name-l: 68%; }
+
+/* Metric block: one line per time window, label column + wrapping value segments. */
+.ax-metrics { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.6rem; padding: 0.35rem 0.5rem; border-block: 1px solid var(--border); font-size: 0.8rem; }
+.ax-metrics-k { font: 800 0.66rem/1.6 ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); text-align: right; }
+.ax-metrics-v { display: flex; flex-wrap: wrap; column-gap: 0.75rem; row-gap: 0.05rem; min-width: 0; }
+.ax-seg { display: inline-flex; align-items: baseline; gap: 0.2rem; text-decoration: none; color: var(--muted-foreground); white-space: nowrap; }
+.ax-seg b { font-weight: 800; color: var(--foreground); }
+.ax-seg:hover span { color: var(--foreground); text-decoration: underline; }
+.ax-spark-inline { width: 2.6rem; height: 0.75rem; align-self: center; }
+/* The four big cards say the same as the block: hide them when the block is there. */
+:has(> .ax-metrics) > .grid.grid-cols-2:has(> a > .h-full .tabular-nums) { display: none; }
+:has(> .ax-metrics) { row-gap: 0.6rem; }
+:has(> .ax-metrics) > .space-y-6 > * + *, :has(> .ax-metrics).space-y-6 > * + * { margin-block-start: 0.6rem !important; }
+
+/* Charts earn their height: short strips, tiny inline title, no subtitle/axis/legend. */
+:has(> .ax-metrics) .border.rounded-lg.p-4.space-y-3 { position: relative; padding: 0.9rem 0.4rem 0.2rem !important; border-radius: 0.2rem; }
+:has(> .ax-metrics) .border.rounded-lg.p-4.space-y-3 > :first-child { position: absolute; top: 0.1rem; left: 0.4rem; }
+:has(> .ax-metrics) .border.rounded-lg.p-4.space-y-3 > :first-child h3 { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.05em; }
+:has(> .ax-metrics) .border.rounded-lg.p-4.space-y-3 > :first-child span { display: none; }
+:has(> .ax-metrics) .border.rounded-lg.p-4.space-y-3 .h-20 { height: 2.6rem; }
+:has(> .ax-metrics) .border.rounded-lg.p-4.space-y-3 :is(.mt-1\.5, .mt-2) { display: none; }
+:has(> .ax-metrics) .border.rounded-lg.p-4.space-y-3 > * + * { margin-block-start: 0 !important; }
+:has(> .ax-metrics) .grid.grid-cols-2.gap-4 { gap: 0.3rem; }
+
+/* Needs You: cardless at dense levels. Rows with hairlines; rail only for problems and reviews. */
+html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card {
+  border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 80%, transparent) !important;
+}
+html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-decision-card:is([data-card-kind="problem"], [data-card-type="failed_run"], [data-card-type="blocked_task"], [data-card-type="recovery"]) { box-shadow: inset 3px 0 0 #ef4444 !important; }
+html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you > * + *,
+html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you .space-y-3 > :not(:first-child) { margin-block-start: 0 !important; }
+/* Metric block first, then runs; two run columns on wide screens. */
+:has(> .ax-metrics) { display: flex; flex-direction: column; }
+:has(> .ax-metrics) > .ax-metrics { order: -1; }
+@media (min-width: 1100px) {
+  .ax-runs { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.2rem; }
+  .ax-runs > .ax-section-line, .ax-runs > .ax-empty { grid-column: 1 / -1; }
+  .ax-runs > .ax-row:nth-child(3)::before { display: none; }
+}
+@media (max-width: 767px) { .ax-row-l1 { font-size: 0.84rem; } }
+/* The card box is the commitment wrapper around the article. */
+html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-task-commitment {
+  border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 85%, transparent) !important;
+}
+html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you :has(> .coordinator-task-commitment) + :has(> .coordinator-task-commitment),
+html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-task-commitment + .coordinator-task-commitment { margin-block-start: 0 !important; }
+html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you .space-y-3 > * { margin-block: 0 !important; }
+
+/* Task properties: a tight label–value block. */
+html[data-ax-density]:not([data-ax-density="normal"]) [data-property-row] { gap: 0.4rem; padding-block: 0.05rem; min-height: 1.5rem; }
+html[data-ax-density]:not([data-ax-density="normal"]) [data-property-row] > [data-property-label] {
+  width: 4.6rem; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; text-align: right;
+  -webkit-line-clamp: 1 !important; line-clamp: 1 !important; }
+html[data-ax-density]:not([data-ax-density="normal"]) [data-property-row] > [data-property-value] { font-size: 0.8rem; gap: 0.25rem; }
+html[data-ax-density]:not([data-ax-density="normal"]) [data-property-row] > [data-property-value] :is(button, [role="button"]) { min-height: 0; height: auto; padding-block: 0.05rem; }
+
+/* Entity rows (projects, goals, agents): short rows, one-line description, numbers visible on phones. */
+html[data-ax-density]:not([data-ax-density="normal"]) :is(a, div).border-b.px-4.py-2:has(> div > div > [title]) { padding: 0.25rem 0.5rem; gap: 0.5rem; }
+html[data-ax-density]:not([data-ax-density="normal"]) p.text-xs.mt-0\.5.min-h-4 { -webkit-line-clamp: 1 !important; line-clamp: 1 !important; margin-top: 0; }
+html[data-ax-density]:not([data-ax-density="normal"]) .hidden.tabular-nums.sm\:inline { display: inline; }
+html[data-ax-density]:not([data-ax-density="normal"]) [data-slot="card"]:has(> :is(a, div).border-b.px-4.py-2) { border-radius: 0.25rem; box-shadow: none; }

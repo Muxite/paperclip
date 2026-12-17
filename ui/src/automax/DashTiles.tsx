@@ -1,6 +1,6 @@
-// automax patch: a dense row of small number tiles under the dashboard's four big cards, each
-// with a 14-day sparkline where there is a series: live runs, Needs You, runs today, failures,
-// recoveries, success rate, blocked/open tasks, today's spend and tokens, the top failure cause.
+// automax patch: the dashboard's numbers as one compact metric block, one line per time window
+// (now / today / 14d / 7d+month), replacing the four big cards. Tabular numerals, semantic colours,
+// inline sparklines only where the shape matters. Every segment links to the page behind it.
 import { useQuery } from "@tanstack/react-query";
 import type { DashboardSummary } from "@paperclipai/shared";
 import { attentionApi } from "@/api/attention";
@@ -15,18 +15,17 @@ function Spark({ values, color }: { values: number[]; color: string }) {
   if (values.length < 2 || values.every(v => v === 0)) return null;
   const max = Math.max(...values, 1);
   const step = 100 / (values.length - 1);
-  const points = values.map((v, i) => `${(i * step).toFixed(1)},${(22 - (v / max) * 20).toFixed(1)}`).join(" ");
-  return <svg className="ax-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden>
-    <polyline points={`0,24 ${points} 100,24`} fill={`${color}33`} stroke="none" />
-    <polyline points={points} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+  const points = values.map((v, i) => `${(i * step).toFixed(1)},${(11 - (v / max) * 10).toFixed(1)}`).join(" ");
+  return <svg className="ax-spark-inline" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden>
+    <polyline points={points} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
   </svg>;
 }
 
-function Tile({ to, label, value, color, series, sub }: { to: string; label: string; value: string | number; color: string; series?: number[]; sub?: string }) {
-  return <Link to={to} className="ax-tile" style={{ borderTopColor: color }}>
-    <span className="ax-tile-value" style={{ color }}>{value}</span>
-    <span className="ax-tile-label">{label}{sub ? <em>{sub}</em> : null}</span>
-    {series ? <Spark values={series} color={color} /> : null}
+/** One tappable "value label" segment of a metric line. */
+function Seg({ to, value, label, color, series, title }: { to: string; value: string | number; label: string; color?: string; series?: number[]; title?: string }) {
+  return <Link to={to} className="ax-seg" title={title ?? `${value} ${label}`}>
+    <b className="ax-num" style={color ? { color } : undefined}>{value}</b><span>{label}</span>
+    {series ? <Spark values={series} color={color ?? "currentColor"} /> : null}
   </Link>;
 }
 
@@ -54,16 +53,38 @@ function Tiles({ summary }: { summary: DashboardSummary }) {
   const tokens = rows.reduce((s, r) => s + (r.inputTokens ?? 0) + (r.outputTokens ?? 0), 0);
   const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
   const liveCount = (live ?? []).filter(r => r.status === "running" || r.status === "queued").length;
-  return <div className="ax-tiles" data-automax="dash-tiles">
-    <Tile to="/agents" label="live now" value={liveCount} color={liveCount ? "#22c55e" : "#64748b"} />
-    <Tile to="/decisions" label="needs you" value={attention?.deskBadgeCount ?? "–"} color="#a78bfa" />
-    <Tile to="/activity" label="runs today" sub={`${sum(total)} /14d`} value={total.at(-1) ?? 0} color="#38bdf8" series={total} />
-    <Tile to="/activity" label="failed 14d" sub={`today ${failed.at(-1) ?? 0}`} value={sum(failed)} color="#ef4444" series={failed} />
-    <Tile to="/activity" label="recovered 14d" value={sum(recovered)} color="#f59e0b" series={recovered} />
-    <Tile to="/activity" label="success 7d" value={rate === null ? "–" : `${rate}%`} color={rate !== null && rate < 80 ? "#f97316" : "#22c55e"} series={rateSeries} />
-    <Tile to="/issues" label="blocked" sub={`${summary.tasks.open} open`} value={summary.tasks.blocked} color="#f97316" />
-    <Tile to="/issues" label="done" value={summary.tasks.done} color="#64748b" />
-    <Tile to="/activity/costs" label="spend today" value={formatCost(cents) || "$0"} color="#2dd4bf" sub={tokens ? `${formatTokens(tokens)} tok` : undefined} />
-    {topCause ? <Tile to="/activity" label="top failure" value={`×${topCause[1]}`} sub={topCause[0]} color="#ef4444" /> : null}
+  const errors = summary.agents.error;
+  const agentsOn = summary.agents.active + summary.agents.running + summary.agents.paused + summary.agents.error;
+  const red = (n: number) => (n ? "#ef4444" : undefined);
+  return <div className="ax-metrics" data-automax="metric-block">
+    <span className="ax-metrics-k">now</span>
+    <span className="ax-metrics-v">
+      <Seg to="/agents" value={liveCount} label="live" color={liveCount ? "#22c55e" : undefined} />
+      <Seg to="/decisions" value={attention?.deskBadgeCount ?? "–"} label="needs you" color="#a78bfa" />
+      <Seg to="/issues" value={`${summary.tasks.blocked}/${summary.tasks.open}`} label="blocked/open" color={summary.tasks.blocked ? "#f97316" : undefined} />
+      <Seg to="/issues" value={summary.tasks.inProgress} label="in progress" color="#38bdf8" />
+      {errors ? <Seg to="/agents" value={errors} label="agents in error" color="#ef4444" /> : null}
+      {summary.pendingApprovals + summary.budgets.pendingApprovals ? <Seg to="/approvals" value={summary.pendingApprovals + summary.budgets.pendingApprovals} label="approvals" color="#f59e0b" /> : null}
+    </span>
+    <span className="ax-metrics-k">today</span>
+    <span className="ax-metrics-v">
+      <Seg to="/activity" value={total.at(-1) ?? 0} label="runs" />
+      <Seg to="/activity/costs" value={formatCost(cents) || "$0"} label="spent" color="#2dd4bf" />
+      <Seg to="/activity/costs" value={formatTokens(tokens) || "0"} label="tok" color="#2dd4bf" />
+      <Seg to="/activity" value={failed.at(-1) ?? 0} label="failed" color={red(failed.at(-1) ?? 0)} />
+    </span>
+    <span className="ax-metrics-k">14d</span>
+    <span className="ax-metrics-v">
+      <Seg to="/activity" value={sum(total)} label="runs" series={total} color="#38bdf8" />
+      <Seg to="/activity" value={sum(failed)} label={topCause ? `failed (${topCause[1]} ${topCause[0]})` : "failed"} series={failed} color={red(sum(failed))} />
+      <Seg to="/activity" value={sum(recovered)} label="recovered" color={sum(recovered) ? "#f59e0b" : undefined} />
+    </span>
+    <span className="ax-metrics-k">7d·mo</span>
+    <span className="ax-metrics-v">
+      <Seg to="/activity" value={rate === null ? "–" : `${rate}%`} label="success" series={rateSeries.slice(-7)} color={rate !== null && rate < 80 ? "#f97316" : "#22c55e"} />
+      <Seg to="/activity/costs" value={formatCost(summary.costs.monthSpendCents) || "$0"} label={summary.costs.monthBudgetCents ? `of ${formatCost(summary.costs.monthBudgetCents)} month` : "month"} color="#eab308" />
+      <Seg to="/issues" value={summary.tasks.done} label="done" />
+      <Seg to="/agents" value={agentsOn} label={`agents (${summary.agents.paused} paused)`} />
+    </span>
   </div>;
 }

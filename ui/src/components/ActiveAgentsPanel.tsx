@@ -3,6 +3,7 @@ import { AxTitle } from "@/automax/title"; // automax patch
 import { AgentNameChip } from "@/automax/agentIdentity"; // automax patch
 import { automaxPatch } from "@/automax/runner"; // automax patch
 import { AgentAvatar } from "@/components/AgentAvatar"; // automax patch
+import { AxRunList } from "@/automax/RunList"; // automax patch
 import { memo, useMemo } from "react";
 import { Link } from "@/lib/router";
 import { useQueries, useQuery } from "@tanstack/react-query";
@@ -132,6 +133,7 @@ export function ActiveAgentsPanel({
     enabled: showTranscripts,
   });
 
+  if (automaxPatch() && !showTranscripts) return <AxRunList runs={cardRuns} title={title} />; // automax patch: flat run rows
   return (
     <div>
       <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
