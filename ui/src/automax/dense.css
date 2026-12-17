@@ -585,3 +585,13 @@ html[data-ax-density]:not([data-ax-density="normal"]) .dashboard-list-row .trunc
 .ax-act { flex-wrap: nowrap; }
 .ax-act-verb { flex: 0 1 auto; min-width: 2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ax-act-target { flex: 1 1 0; min-width: 3.5rem; }
+
+/* round 4d: one-line audit rows (AxAuditLine) */
+.ax-audit { padding: 0.22rem 0.4rem; }
+.ax-audit > .ax-act { padding: 0 !important; }
+.ax-audit:hover { background: color-mix(in oklab, var(--foreground) 5%, transparent); }
+.ax-audit .ax-act-target a, .ax-audit .ax-act-target span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-audit-run { font-size: 0.66rem; font-weight: 600; color: var(--primary); text-decoration: none; }
+.ax-audit-detail { font-size: 0.7rem; line-height: 1.25; color: var(--muted-foreground); padding-left: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* audit filters: one compact row */
+html[data-ax-density]:not([data-ax-density="normal"]) main:has([aria-label="Audit activity"]) :is(label) { font-size: 0.68rem; margin-bottom: 0; }

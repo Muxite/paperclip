@@ -1,4 +1,6 @@
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { automaxPatch } from "@/automax/runner"; // automax patch
+import { AxAuditLine } from "@/automax/AuditLine"; // automax patch
 import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Download, ScrollText, ShieldAlert } from "lucide-react";
@@ -232,6 +234,20 @@ function AuditRow({
   const documentKey = record.entity.issue && record.entity.document ? record.entity.document.key : null;
   const workflowTransition = casesEnabled && record.action.startsWith("case.handoff_")
     ? record.details?.workflowTransition as CaseWorkflowTransition | null | undefined : null;
+
+  if (automaxPatch()) { // automax patch: one-line audit rows
+    const actorAgent = agentMap.get(record.agentId ?? (record.actorType === "agent" ? record.actorId ?? "" : ""));
+    const actorProfile = record.actorType === "user" && record.actorId ? userProfileMap.get(record.actorId) : null;
+    const detail = excerpt ? `“${excerpt}”` : workflowTransition?.from && workflowTransition?.to
+      ? `${workflowTransition.from.name ?? "Case instructions"} → ${workflowTransition.to.name ?? "Case instructions"} · ${workflowTransition.to.phase}`
+      : documentKey ? `doc ${documentKey}` : null;
+    return <AxAuditLine
+      actor={actorAgent ? { kind: "agent", name: actorAgent.name, adapterType: actorAgent.adapterType } : record.actorType === "user" ? { kind: "user", name: actorProfile?.label ?? "User" } : { kind: "other", name: record.actorType === "plugin" ? "Plugin" : record.actorType === "agent" ? "Agent" : "System" }}
+      verb={verb} entity={<AuditEntityNode record={record} />}
+      onBehalf={showOnBehalf ? responsibleLabel : null}
+      runHref={record.runId && record.agentId ? `/agents/${record.agentId}/runs/${record.runId}` : null}
+      detail={detail} action={record.action} age={relativeTime(record.createdAt)} dateTime={record.createdAt} />;
+  }
 
   return (
     <li className="px-4 py-3 text-sm">
