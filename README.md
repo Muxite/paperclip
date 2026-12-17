@@ -1,3 +1,14 @@
+<!-- automax fork: this block only; everything below it is upstream's README, unchanged -->
+<p align="center"><a href="AUTOMAX.md"><img src="doc/automax/hero.jpg" alt="automax fork: upstream Paperclip plus a small patch branch for a self-hosted agent mesh" width="880" /></a></p>
+
+> **This is the `automax` fork of [paperclipai/paperclip](https://github.com/paperclipai/paperclip).** Branch
+> `automax` = upstream tag `v2026.1202.0` + 39 small commits: a dense phone UI with a text-size switch, an
+> Excalidraw sketch pad in the task composer, one-line activity and audit rows, recovery holds during a quota lockout, agent self-handoff and a host-wide cap on local runs. New
+> code lives in `ui/src/automax/`; upstream files get one-line hook-ins. What changed, how to rebase and how it
+> deploys: [AUTOMAX.md](AUTOMAX.md). For Paperclip itself, use upstream.
+
+---
+
 <p align="center">
   <img src="doc/assets/banner.jpg" alt="Paperclip is the app people use to manage AI agents for work." width="720" />
 </p>

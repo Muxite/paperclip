@@ -1,0 +1,12 @@
+{
+ "hero": {
+  "title": "automax fork",
+  "value": "Upstream Paperclip plus a small patch branch: a dense phone UI, a sketch pad in the task composer, quota holds and run hand-offs for a self-hosted agent mesh.",
+  "proof": "39 commits",
+  "proof_label": "on upstream tag v2026.1202.0, rebased with one command; fork tests in ui/src/automax",
+  "kicker": "paperclip fork · branch automax · mit",
+  "effect": "graph-dag-pills",
+  "seed": 3,
+  "size": [1600, 420]
+ }
+}
