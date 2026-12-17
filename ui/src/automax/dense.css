@@ -3,8 +3,17 @@
    density.ts sets, so "L" (normal) and desktop keep upstream's look. */
 
 /* Condensed type: Android ships Roboto Condensed as "sans-serif-condensed". */
+/* Bundled Roboto Condensed (OFL, Latin subset, 68 KB) so desktops without a condensed system
+   font get one too; the browser only downloads it when the condensed font is in use. */
+@font-face {
+  font-family: "AxCondensed";
+  src: url("/fonts/RobotoCondensed-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 html[data-ax-font="condensed"] {
-  --ax-font: "sans-serif-condensed", "Roboto Condensed", "Arial Narrow", "InterVariable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --ax-font: "sans-serif-condensed", "Roboto Condensed", "AxCondensed", "Arial Narrow", "InterVariable", "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 html[data-ax-font="condensed"]:not([data-ax-density="normal"]) :is(body, .font-sans, .font-heading, button, input, textarea, select) {
   font-family: var(--ax-font);
@@ -408,3 +417,9 @@ html[data-ax-density]:not([data-ax-density="normal"]) [data-slot="metric-card"] 
 /* Big metric cards: smaller at dense levels. */
 html[data-ax-density]:not([data-ax-density="normal"]) .grid.grid-cols-2:has(> a > .h-full .tabular-nums) > a > .h-full { padding: 0.45rem 0.7rem; }
 html[data-ax-density]:not([data-ax-density="normal"]) .grid.grid-cols-2:has(> a > .h-full .tabular-nums) .tabular-nums { font-size: 1.35rem; }
+.ax-tile { min-height: 3.7rem; padding-bottom: 1.05rem; }
+.ax-spark { height: 0.95rem; }
+@media (max-width: 767px) { .ax-tiles { grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr)); gap: 0.2rem; } .ax-tile-value { font-size: 1rem; } .ax-tile-label { font-size: 0.58rem; } }
+/* Dashboard chart cards: less padding at dense levels. */
+html[data-ax-density]:not([data-ax-density="normal"]) :has(> .ax-tiles) .border.rounded-lg.p-4.space-y-3 { padding: 0.5rem 0.6rem; }
+html[data-ax-density]:not([data-ax-density="normal"]) :has(> .ax-tiles) > .grid { gap: 0.4rem; }

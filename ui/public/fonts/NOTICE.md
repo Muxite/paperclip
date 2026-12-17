@@ -28,3 +28,9 @@ The bundled WOFF2 files are included unmodified from the upstream v4.1 release.
 The refreshed task-row specimen uses this variable webfont for task identifiers.
 It supports upright weights 100–800. Existing uses of the system monospace stack
 remain unchanged until their design is reviewed.
+
+## Roboto Condensed (automax fork)
+
+- Font: Roboto Condensed, Copyright 2011 The Roboto Project Authors, SIL Open Font License 1.1 (`RobotoCondensed-OFL.txt`).
+- Source file: `ofl/robotocondensed/RobotoCondensed[wght].ttf` from github.com/google/fonts, subset to Latin and
+  converted to WOFF2 as `RobotoCondensed-Variable.woff2`. Used by the automax "Condensed" text option.
