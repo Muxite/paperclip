@@ -72,7 +72,7 @@ export function ActivityRow({ event, agentMap, userProfileMap, entityNameMap, en
     return <RefreshedActivityRow event={event} avatar={avatar} actorName={actorName} verb={verb} subject={subject} identifier={event.entityType === "issue" ? name ?? undefined : undefined} link={link} density={density} className={className} />;
   }
 
-  if (automaxPatch()) return <AxActivityLine actorName={actorName} actorKind={event.actorType === "agent" ? "agent" : event.actorType === "system" ? "system" : "user"} adapterType={actor?.adapterType} verb={verb} target={event.entityType === "issue" ? entityTitle ?? name : name ?? entityTitle} targetNote={event.entityType === "issue" ? null : name ? entityTitle : null} identifier={event.entityType === "issue" ? name : null} age={timeAgo(event.createdAt)} link={link} className={className} />; // automax patch: one-line activity
+  if (automaxPatch()) return <AxActivityLine actorName={actorName} actorKind={event.actorType === "agent" ? "agent" : event.actorType === "system" ? "system" : "user"} adapterType={actor?.adapterType} verb={verb} target={event.entityType === "issue" ? entityTitle ?? name : name ?? entityTitle} targetNote={event.entityType === "issue" ? null : name ? entityTitle : null} identifier={event.entityType === "issue" ? name : null} age={timeAgo(event.createdAt)} at={event.createdAt} link={link} className={className} />; // automax patch: one-line activity
 
   const inner = (
     <div className="space-y-2">

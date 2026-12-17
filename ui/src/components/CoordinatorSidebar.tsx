@@ -104,7 +104,7 @@ function RecentPinRow({ pinKey, label, pins, children }: { pinKey: string; label
 
 function RecentTaskPinRow({ task, pins }: { task: RecentTaskLink; pins: PinControls }) {
   return <RecentPinRow pinKey={taskPinKey(task.companyId, task.id)} label={task.title} pins={pins}>
-    <RecentTaskNavItem className="design-sidebar-item" task={task} label={plainTitle(task.title)} iconNode={<StatusIcon {...taskStatusIconProps(task)} />} trailing={<AxRecentMeta companyId={task.companyId} issueId={task.id} />} /* automax patch */ />
+    <RecentTaskNavItem className="design-sidebar-item" task={task} label={plainTitle(task.title)} iconNode={<StatusIcon {...taskStatusIconProps(task)} />} trailing={<AxRecentMeta companyId={task.companyId} issueId={task.id} status={task.status} />} /* automax patch */ />
   </RecentPinRow>;
 }
 

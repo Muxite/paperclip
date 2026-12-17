@@ -1,5 +1,7 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { automaxPatch } from "@/automax/patch"; // automax patch
+import { preciseAgo } from "@/automax/age"; // automax patch
 import { deriveAgentUrlKey, deriveProjectUrlKey, normalizeProjectUrlKey, hasNonAsciiContent } from "@paperclipai/shared";
 import type { BillingType, FinanceDirection, FinanceEventKind } from "@paperclipai/shared";
 
@@ -74,6 +76,7 @@ export function formatShortDate(date: Date | string): string {
 }
 
 export function relativeTime(date: Date | string): string {
+  if (automaxPatch()) return preciseAgo(date); // automax patch: 1d4h, 3w2d
   const now = Date.now();
   const then = new Date(date).getTime();
   const diffSec = Math.round((now - then) / 1000);

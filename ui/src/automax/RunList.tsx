@@ -10,11 +10,16 @@ import type { LiveRunForIssue } from "@/api/heartbeats";
 import { StatusGlyph } from "@/components/StatusGlyph";
 import { Link } from "@/lib/router";
 import { queryKeys } from "@/lib/queryKeys";
-import { shortAge } from "./meta";
+import { AgeOrStale } from "./age";
 import { nameHue, splitTitle } from "./title";
 
 const ROWS = 10;
 const NOTABLE: Record<string, string> = { running: "#22c55e", queued: "#38bdf8", failed: "#ef4444", timed_out: "#ef4444", cancelled: "#94a3b8" };
+
+function latest(a: Date | string | null | undefined, b: Date | string | null | undefined) {
+  const ta = a ? new Date(a).getTime() : 0, tb = b ? new Date(b).getTime() : 0;
+  return Math.max(ta, tb) || null;
+}
 
 export function AxRunList({ runs, title }: { runs: LiveRunForIssue[]; title: string }) {
   const shown = runs.slice(0, ROWS);
@@ -39,7 +44,9 @@ export function AxRunList({ runs, title }: { runs: LiveRunForIssue[]; title: str
         <span className="ax-row-l1">
           {issue ? <StatusGlyph status={issue.status} size="sm" /> : <span className="ax-dot" style={{ background: rail ?? "#64748b" }} />}
           <span className="ax-row-title">{parts ? `${parts.lead}${parts.text}` : run.invocationSource === "timer" ? "Scheduled heartbeat" : run.issueId ? "Loading…" : "No linked task"}</span>
-          <span className="ax-row-age ax-num">{shortAge(when)}</span>
+          {issue
+            ? <AgeOrStale when={latest(issue.lastActivityAt ?? issue.updatedAt, when)} status={issue.status} className="ax-row-age ax-num" />
+            : <AgeOrStale when={when} status={run.status} lastActivity={run.lastUsefulActionAt ?? when} className="ax-row-age ax-num" />}
         </span>
         <span className="ax-row-l2">
           <span style={{ color: `hsl(${nameHue(run.agentName)} 70% var(--ax-name-l, 40%))`, fontWeight: 700 }}>{run.agentName}</span>

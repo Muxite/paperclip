@@ -1,3 +1,5 @@
+import { automaxPatch } from "@/automax/patch"; // automax patch
+import { preciseAgo } from "@/automax/age"; // automax patch
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -5,6 +7,7 @@ const WEEK = 7 * DAY;
 const MONTH = 30 * DAY;
 
 export function timeAgo(date: Date | string): string {
+  if (automaxPatch()) return preciseAgo(date); // automax patch: 1d4h, 3w2d
   const now = Date.now();
   const then = new Date(date).getTime();
   const seconds = Math.round((now - then) / 1000);

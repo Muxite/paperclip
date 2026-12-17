@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "@/lib/router";
 import { cn } from "@/lib/utils";
 import { AgentNameChip } from "./agentIdentity";
+import { exactTime } from "./age";
 
 /**
  * One-line audit row: actor chip · verb · entity · ↪on-behalf · ▶run · age.
@@ -30,7 +31,7 @@ export function AxAuditLine({ actor, verb, entity, onBehalf, runHref, detail, ac
         <span className="ax-act-target">{entity}</span>
         {onBehalf ? <span className="ax-act-id shrink-0" title={`on behalf of ${onBehalf}`}>↪{onBehalf.split(" ")[0]}</span> : null}
         {runHref ? <Link to={runHref} className="ax-audit-run shrink-0" aria-label="View run">▶run</Link> : null}
-        <time className="ax-act-age shrink-0" dateTime={dateTime} title={new Date(dateTime).toLocaleString()}>{age}</time>
+        <time className="ax-act-age shrink-0" dateTime={dateTime} title={exactTime(dateTime)}>{age}</time>
       </div>
       {detail ? <div className="ax-audit-detail">{detail}</div> : null}
     </li>

@@ -11,6 +11,7 @@ import { companyProjectsQuery } from "@/lib/company-projects-query";
 import { queryKeys } from "@/lib/queryKeys";
 import { AgentNameChip } from "./agentIdentity";
 import { automaxPatch } from "./runner";
+import { AgeOrStale, exactTime, preciseAge, StaleChip } from "./age";
 import { formatCost, formatTokens, useAxSummary } from "./summaries";
 
 export function useAxAgents(companyId: string | null | undefined) {
@@ -53,13 +54,7 @@ function Chip({ children, color, title }: { children: ReactNode; color: string; 
 }
 
 export function shortAge(date: Date | string | null | undefined): string {
-  if (!date) return "";
-  const s = Math.max(0, (Date.now() - new Date(date).getTime()) / 1000);
-  if (s < 60) return "now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  if (s < 86400 * 14) return `${Math.floor(s / 86400)}d`;
-  return `${Math.floor(s / (86400 * 7))}w`;
+  return preciseAge(date);
 }
 
 function agentChip(agents: Agent[] | undefined, id: string | null | undefined) {
@@ -80,7 +75,7 @@ function IssueMeta({ issue }: { issue: Issue }) {
   const blockers = issue.blockedBy?.filter(item => item.status !== "done" && item.status !== "cancelled").length ?? 0;
   return <span className="ax-meta" data-automax="issue-meta">
     {issue.identifier ? <span className="ax-chip ax-chip-plain font-mono text-muted-foreground">{issue.identifier}</span> : null}
-    <span className="ax-chip ax-chip-plain font-mono text-muted-foreground">{shortAge(issue.lastActivityAt ?? issue.updatedAt)}</span>
+    <AgeOrStale when={issue.lastActivityAt ?? issue.updatedAt} status={issue.status} className="ax-chip ax-chip-plain font-mono text-muted-foreground ax-num" />
     <PriorityGlyph priority={issue.priority} />
     {run ? <Chip color={run.status === "failed" ? "#ef4444" : "#22c55e"} title={`Run ${run.status}`}><Zap className="size-[1em]" />{run.status === "running" ? "live" : run.status}</Chip> : null}
     {agentChip(agents, issue.assigneeAgentId)}
@@ -107,7 +102,7 @@ export function SummaryChips({ companyId, issueId, agents, shownAgentId }: { com
     {cost ? <Chip color={costColor} title={`Spent ${cost} so far`}>{cost}</Chip> : null}
     {summary.tokens ? <Chip color="#2dd4bf" title={`${summary.tokens.toLocaleString()} tokens in + out`}><Cpu className="size-[1em]" />{formatTokens(summary.tokens)}</Chip> : null}
     {summary.commentCount ? <Chip color="#94a3b8" title={`${summary.commentCount} comments`}><MessageSquare className="size-[1em]" />{summary.commentCount}</Chip> : null}
-    {last ? <span className="ax-chip ax-chip-plain" title={`Last comment ${shortAge(last.at)} ago`}>
+    {last ? <span className="ax-chip ax-chip-plain" title={`Last comment ${shortAge(last.at)} ago · ${exactTime(last.at)}`}>
       <span className="text-muted-foreground">↩</span>
       {sameAsShown ? null : lastAgent ? <AgentNameChip name={lastAgent.name} adapterType={lastAgent.adapterType} className="ax-chip" />
         : <span className="ax-chip" style={{ color: "#f59e0b", borderColor: "#f59e0b88", background: "#f59e0b22" }}>{last.userId ? "you" : "system"}</span>}
@@ -142,7 +137,7 @@ function AttentionMeta({ item }: { item: AttentionItem }) {
   const requester = item.requester?.kind === "agent" ? item.requester.id : null;
   const agentId = (typeof meta.assigneeAgentId === "string" ? meta.assigneeAgentId : null) ?? requester;
   return <span className="ax-meta ax-meta-always" data-automax="attention-meta">
-    <span className="ax-chip ax-chip-plain font-mono text-muted-foreground">{shortAge(item.activityAt)}</span>
+    <AgeOrStale when={item.activityAt} status={task?.status} className="ax-chip ax-chip-plain font-mono text-muted-foreground ax-num" />
     <PriorityGlyph priority={typeof meta.priority === "string" ? meta.priority : null} />
     {agentChip(agents, agentId)}
     {item.project ? <ProjectChip name={item.project.name} color={item.project.color} /> : null}
@@ -154,11 +149,11 @@ function AttentionMeta({ item }: { item: AttentionItem }) {
 
 
 /** Second line under a sidebar recent task: agent, project, cost, comments. */
-export function AxRecentMeta({ companyId, issueId }: { companyId: string; issueId: string }) {
-  return automaxPatch() ? <RecentMeta companyId={companyId} issueId={issueId} /> : null;
+export function AxRecentMeta({ companyId, issueId, status }: { companyId: string; issueId: string; status?: string | null }) {
+  return automaxPatch() ? <RecentMeta companyId={companyId} issueId={issueId} status={status} /> : null;
 }
 
-function RecentMeta({ companyId, issueId }: { companyId: string; issueId: string }) {
+function RecentMeta({ companyId, issueId, status }: { companyId: string; issueId: string; status?: string | null }) {
   const agents = useAxAgents(companyId);
   const projects = useAxProjects(companyId);
   const summary = useAxSummary(companyId, issueId);
@@ -166,6 +161,7 @@ function RecentMeta({ companyId, issueId }: { companyId: string; issueId: string
   const project = summary.projectId ? projects?.find(item => item.id === summary.projectId) : undefined;
   const cost = formatCost(summary.costCents);
   return <span className="ax-meta ax-recent-meta" data-automax="recent-meta">
+    <StaleChip status={status} lastActivity={summary.lastComment?.at} />
     {agentChip(agents, summary.assigneeAgentId)}
     {project ? <ProjectChip name={project.name} color={project.color} /> : null}
     {cost ? <Chip color={summary.costCents >= 500 ? "#ef4444" : summary.costCents >= 100 ? "#f59e0b" : "#22c55e"} title={`Spent ${cost} so far`}>{cost}</Chip> : null}

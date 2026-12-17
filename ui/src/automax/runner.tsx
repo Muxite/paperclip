@@ -11,9 +11,8 @@ export const RUNNER_SWITCHABLE_ADAPTERS = ["claude_local", "codex_local", "openc
  * Whether automax behaviour is on. Upstream's own tests pin upstream defaults, so they
  * run with the patch off and keep checking the code under it; our tests turn it on.
  */
-export function automaxPatch(): boolean {
-  return import.meta.env.MODE !== "test" || (globalThis as { __AUTOMAX_PATCH__?: boolean }).__AUTOMAX_PATCH__ === true;
-}
+export { automaxPatch } from "./patch";
+import { automaxPatch } from "./patch";
 
 /** automax default: Legacy runs the CLI in place, which is what our machine shim expects. */
 export function automaxDefaultRunner(): AgentRunnerChoice {
