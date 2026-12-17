@@ -65,9 +65,21 @@ mapfile -t files < <(
   } | sort -u
 )
 if [ "$list" = 1 ]; then echo "$changed" | "${selector[@]}" --why $([ "$quick" = 1 ] && echo --no-importers); exit 0; fi
+# Group by vitest project (nearest dir with a vitest.config.*): each batch runs from its project root, so the
+# CLI's longer timeouts win over the project config (root-level flags do not reach projects). Under RAM
+# pressure module graphs load slowly and the default 30 s hooks time out with no test run at all.
+pkg_of() { local d; d=$(dirname "$1"); while [ "$d" != . ] && ! ls "$d"/vitest.config.* >/dev/null 2>&1; do d=$(dirname "$d"); done; echo "$d"; }
+mapfile -t files < <(for f in "${files[@]}"; do printf '%s\t%s\n' "$(pkg_of "$f")" "$f"; done | sort | cut -f2)
+chunks=(); cur=""; cnt=0; line=""
+for f in "${files[@]}"; do
+  p=$(pkg_of "$f")
+  if [ "$p" != "$cur" ] || [ "$cnt" -ge "$batch" ]; then [ -n "$line" ] && chunks+=("$line"); line="$p"; cur="$p"; cnt=0; fi
+  line+=$'\t'"${f#"$p"/}"; cnt=$((cnt + 1))
+done
+[ -n "$line" ] && chunks+=("$line")
 n=${#files[@]}
-batches=$(( (n + batch - 1) / batch ))
-echo "selected $n test files in $batches batches of $batch"
+batches=${#chunks[@]}
+echo "selected $n test files in $batches batches of <= $batch (grouped by vitest project)"
 
 wait_for_ram() {
   local avail
@@ -85,11 +97,12 @@ start=$(date +%s)
 for ((b = 0; b < batches; b++)); do
   num=$((b + 1))
   [ "$num" -lt "$from" ] && continue
-  chunk=("${files[@]:$((b * batch)):$batch}")
+  IFS=$'\t' read -r -a chunk <<<"${chunks[$b]}"; pdir=${chunk[0]}; chunk=("${chunk[@]:1}")
   wait_for_ram
   log="$log_dir/batch-$num.log"
-  printf 'batch %d/%d (%d files) ... ' "$num" "$batches" "${#chunk[@]}"
-  if nice -n 10 "$capped" "$cap" -- npx vitest run --maxWorkers="${AUTOMAX_TEST_WORKERS:-1}" "${chunk[@]}" >"$log" 2>&1; then
+  printf 'batch %d/%d (%s, %d files) ... ' "$num" "$batches" "$pdir" "${#chunk[@]}"
+  if (cd "$pdir" && nice -n 10 "$capped" "$cap" -- npx vitest run --maxWorkers="${AUTOMAX_TEST_WORKERS:-1}" \
+       --hookTimeout="${AUTOMAX_TEST_HOOK_MS:-180000}" --testTimeout="${AUTOMAX_TEST_MS:-120000}" "${chunk[@]}") >"$log" 2>&1; then
     echo "ok  $(grep -E '^ +Tests ' "$log" | tail -1 | sed 's/^ *//')"
   else
     echo "FAIL $(grep -E '^ +Tests ' "$log" | tail -1 | sed 's/^ *//')  log: $log"
