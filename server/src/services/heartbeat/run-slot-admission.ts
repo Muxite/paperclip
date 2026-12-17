@@ -2,6 +2,7 @@ import { agents, heartbeatRuns, type Db } from "@paperclipai/db";
 import { isUuidLike } from "@paperclipai/shared";
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { maxConcurrentRunsSql } from "./timer-policy.js";
+import { assertAutomaxHostRunSlotFree } from "../../automax/host-run-cap.js"; // automax patch
 
 export class AgentRunSlotsFull extends Error {
   constructor(readonly agentId: string, readonly running: number, readonly limit: number) {
@@ -25,4 +26,5 @@ export async function assertAgentRunSlotFree(tx: Pick<Db, "select">, run: Claimi
   const count = Number(running?.count ?? 0);
   const limit = Number(agent.limit);
   if (count >= limit) throw new AgentRunSlotsFull(run.agentId, count, limit);
+  await assertAutomaxHostRunSlotFree(tx, run, replaced, (n, l) => new AgentRunSlotsFull(run.agentId, n, l)); // automax patch: host-wide cap
 }
