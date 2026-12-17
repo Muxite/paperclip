@@ -3133,6 +3133,35 @@ describe("agent issue mutation checkout ownership", () => {
         expect(res.body.details ?? res.body).toMatchObject({ code: "issue_handed_off" });
         expect(mockIssueService.update).not.toHaveBeenCalled();
       });
+
+      it("marks the handing-off run with the task and its successor", async () => {
+        const res = await request(handoffApp({ ...ownerActor(), source: "agent_jwt" }))
+          .patch(`/api/issues/${issueId}`).send(toPeer);
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        const [mark] = runUpdates.filter(u => u.table === "heartbeat_runs");
+        const params = new PgDialect().sqlToQuery((mark!.patch as { contextSnapshot: SQL }).contextSnapshot).params;
+        expect(params.map(p => typeof p === "string" && p.startsWith("{") ? JSON.parse(p) : p))
+          .toContainEqual({ agentSelfHandoffIssueId: issueId, agentSelfHandoffTo: peerAgentId });
+      });
+
+      it("does not mark the run for a hand-off to a person", async () => {
+        const res = await request(handoffApp({ ...ownerActor(), source: "agent_jwt" }))
+          .patch(`/api/issues/${issueId}`).send(handoff);
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
+        expect(runUpdates.filter(u => u.table === "heartbeat_runs")).toHaveLength(0);
+      });
+
+      it("still stops the assignee's run when another agent reassigns its task", async () => {
+        const managerRunId = "88888888-8888-4888-8888-888888888888";
+        const res = await request(createApp({ ...peerActor(), source: "agent_jwt", runId: managerRunId },
+          createRunContextDb({}, peerAgentId, managerRunId, [], true)))
+          .patch(`/api/issues/${issueId}`).send({ assigneeAgentId: peerAgentId, assigneeUserId: null });
+        expect(mockHeartbeatService.cancelRun).toHaveBeenCalledWith(ownerRunId, "Cancelled before issue reassignment",
+          expect.objectContaining({ errorCode: "issue_reassigned" }));
+        expect(runUpdates.filter(u => u.table === "heartbeat_runs")).toHaveLength(0);
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+      });
     });
   });
 
