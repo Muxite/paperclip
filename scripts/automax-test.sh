@@ -16,6 +16,9 @@
 #   --list    print the selected files with the reason and exit
 #   --from N  start at batch N (resume after a failure)
 set -uo pipefail
+# Upstream CI runs with umask 022. Under a desktop umask of 002 the test fixtures' fake sandbox copies (fs.cp)
+# leave group-writable parents, and the restore helper's safety check rightly refuses them (unsafe_restore_lock).
+umask 022
 
 cd "$(git rev-parse --show-toplevel)"
 batch=8 cap=5 quick=0 list=0 base="" from=1
