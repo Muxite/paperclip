@@ -189,6 +189,22 @@ describeEmbeddedPostgres("issue recovery actions", () => {
   }, 30_000);
 
   afterEach(async () => {
+    // automax: a request can finish before its fire-and-forget wakeup has written its
+    // agent_wakeup_requests row. On a slow serial run that row lands between the wakeup and
+    // agent deletes below (FK 23503), failing whichever test ran last. Retry the whole sweep.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await clearTables();
+        return;
+      } catch (error) {
+        const code = (error as { cause?: { code?: string } }).cause?.code;
+        if (code !== "23503" || attempt >= 5) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 100 * attempt));
+      }
+    }
+  });
+
+  async function clearTables() {
     await db.delete(caseHandoffs);
     await db.delete(cases);
     await db.delete(documentRevisions);
@@ -209,7 +225,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     await db.delete(agents);
     await db.delete(companies);
     await db.delete(authUsers);
-  });
+  }
 
   afterAll(async () => {
     await db?.$client.end({ timeout: 1 });
