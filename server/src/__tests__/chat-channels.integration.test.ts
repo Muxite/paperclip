@@ -64505,6 +64505,14 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
 
   describe("reconciled chat retry delivery ownership", () => {
     async function fixture(deferScheduling = false) {
+      // automax: deliverReconciledExecutions scans the whole database. Earlier tests in this file leave
+      // restored recovery actions behind, and once RECOVERY_CONTINUATION_MAX_HOLD_MS (5 min) has passed
+      // since they were resolved they become due, so on a slow serial run they reach genericWake here.
+      // Retire them first, the way each fixture's own cleanup retires its action.
+      await db
+        .update(issueRecoveryActions)
+        .set({ status: "cancelled", resolvedAt: new Date() })
+        .where(inArray(issueRecoveryActions.status, ["active", "resolved"]));
       const context = await failedChatRetryFixture(
         "slack",
         "U-SAFE-PROGRESS",
