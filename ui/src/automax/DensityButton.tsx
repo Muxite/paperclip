@@ -17,7 +17,7 @@ export function DensityButton() {
     <Popover>
       <PopoverTrigger asChild>
         <button type="button" aria-label="Text size" title="Text size" data-automax="density-button"
-          className="flex h-7 shrink-0 items-center gap-0.5 rounded-md border border-border bg-amber-500/15 px-1.5 text-xs font-bold text-amber-300 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          className="ax-density-btn flex h-7 shrink-0 items-center gap-0.5 rounded-md border border-border bg-amber-500/15 px-1.5 text-xs font-bold text-amber-300 outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Type className="size-3.5" aria-hidden />{DENSITY_LABELS[density]}
         </button>
       </PopoverTrigger>

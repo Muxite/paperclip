@@ -1,7 +1,7 @@
 // automax patch: the dashboard's recent runs as a flat list instead of boxed cards.
-// One header line ("Recent runs 50 · see all"), then two lines per run:
-//   status glyph · task title ................ age
-//   agent · tag · AUT-id · run state (only when it is worth noticing)
+// One header line ("Recent runs 50 · see all"), then one flowing block per run:
+//   status glyph · task title agent · tag · AUT-id · run state ...... age
+// The meta follows the title on the same line and wraps with it: no ellipsis.
 // A coloured rail marks only running / failed runs. The whole row opens the task.
 import { useQueries } from "@tanstack/react-query";
 import type { Issue } from "@paperclipai/shared";
@@ -41,20 +41,21 @@ export function AxRunList({ runs, title }: { runs: LiveRunForIssue[]; title: str
       const to = run.issueId ? `/issues/${issue?.identifier ?? run.issueId}` : `/agents/${run.agentId}/runs/${run.id}`;
       return <Link key={run.id} to={to} className="ax-row" style={rail ? { boxShadow: `inset 3px 0 0 ${rail}` } : undefined}
         title={`${run.agentName} · ${run.status}${issue ? ` · ${issue.title}` : ""}`}>
-        <span className="ax-row-l1">
-          {issue ? <StatusGlyph status={issue.status} size="sm" /> : <span className="ax-dot" style={{ background: rail ?? "#64748b" }} />}
+        {issue ? <StatusGlyph status={issue.status} size="sm" /> : <span className="ax-dot" style={{ background: rail ?? "#64748b" }} />}
+        <span className="ax-row-body">
           <span className="ax-row-title">{parts ? `${parts.lead}${parts.text}` : run.invocationSource === "timer" ? "Scheduled heartbeat" : run.issueId ? "Loading…" : "No linked task"}</span>
-          {issue
-            ? <AgeOrStale when={latest(issue.lastActivityAt ?? issue.updatedAt, when)} status={issue.status} className="ax-row-age ax-num" />
-            : <AgeOrStale when={when} status={run.status} lastActivity={run.lastUsefulActionAt ?? when} className="ax-row-age ax-num" />}
+          {" "}
+          <span className="ax-row-meta">
+            <span style={{ color: `hsl(${nameHue(run.agentName)} 70% var(--ax-name-l, 40%))`, fontWeight: 700 }}>{run.agentName}</span>
+            {parts?.slug ? <><i>·</i><span>{parts.slug}</span></> : null}
+            {issue?.identifier ? <><i>·</i><span className="ax-num">{issue.identifier}</span></> : null}
+            {rail ? <><i>·</i><span style={{ color: rail, fontWeight: 700 }}>{run.status.replace(/_/g, " ")}</span></> : null}
+            {run.status === "running" && run.currentToolName ? <><i>·</i><span>{run.currentToolName}</span></> : null}
+          </span>
         </span>
-        <span className="ax-row-l2">
-          <span style={{ color: `hsl(${nameHue(run.agentName)} 70% var(--ax-name-l, 40%))`, fontWeight: 700 }}>{run.agentName}</span>
-          {parts?.slug ? <><i>·</i><span>{parts.slug}</span></> : null}
-          {issue?.identifier ? <><i>·</i><span className="ax-num">{issue.identifier}</span></> : null}
-          {rail ? <><i>·</i><span style={{ color: rail, fontWeight: 700 }}>{run.status.replace(/_/g, " ")}</span></> : null}
-          {run.status === "running" && run.currentToolName ? <><i>·</i><span>{run.currentToolName}</span></> : null}
-        </span>
+        {issue
+          ? <AgeOrStale when={latest(issue.lastActivityAt ?? issue.updatedAt, when)} status={issue.status} className="ax-row-age ax-num" />
+          : <AgeOrStale when={when} status={run.status} lastActivity={run.lastUsefulActionAt ?? when} className="ax-row-age ax-num" />}
       </Link>;
     })}
   </section>;

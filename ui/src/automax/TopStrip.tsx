@@ -27,7 +27,7 @@ function startOfToday() {
 
 function Stat({ to, color, title, children, className }: { to: string; color: string; title: string; children: ReactNode; className?: string }) {
   return <Link to={to} title={title} aria-label={title} className={`ax-stat ${className ?? ""}`}
-    style={{ color, borderColor: `${color}77`, background: `${color}1f` }}>{children}</Link>;
+    style={{ color: `color-mix(in oklab, ${color} 72%, var(--foreground))`, borderColor: `${color}77`, background: `${color}1f` }}>{children}</Link>;
 }
 
 /** Header right side: the live strip, then the text-size button. */

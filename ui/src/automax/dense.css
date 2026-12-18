@@ -353,8 +353,18 @@ html[data-ax-font="inter"]:not([data-ax-density="normal"]) body {
     display: none;
   }
   /* Chrome: shorter header and tab bar. */
-  html[data-ax-density]:not([data-ax-density="normal"]) { --sz-60px: 2.3rem; }
-  html[data-ax-density]:not([data-ax-density="normal"]) .h-\(--sz-60px\).border-b { min-height: 2.3rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) { --sz-60px: 1.9rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .h-\(--sz-60px\).border-b { min-height: 1.9rem; padding-inline: 0.35rem 0.2rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .h-\(--sz-60px\).border-b > button[aria-label="Open sidebar"] { margin-right: 0.25rem; width: 1.6rem; height: 1.6rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .h-\(--sz-60px\).border-b h1 { letter-spacing: 0.02em; }
+  /* Installed app: refresh/share/open join the title row's right end instead of a bar of their own. */
+  html[data-ax-density]:not([data-ax-density="normal"]) .app-breadcrumb:has(> [data-automax="pwa-controls"]) { display: flex; flex-wrap: wrap; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .app-breadcrumb:has(> [data-automax="pwa-controls"]) > * { order: 3; flex-basis: 100%; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .app-breadcrumb:has(> [data-automax="pwa-controls"]) > .h-\(--sz-60px\) { order: 1; flex: 1 1 0; min-width: 0; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .app-breadcrumb > [data-automax="pwa-controls"] {
+    order: 2; flex: 0 0 auto; height: auto; gap: 0; padding: 0 0.15rem 0 0; background: none; backdrop-filter: none;
+  }
+  html[data-ax-density]:not([data-ax-density="normal"]) [data-automax="pwa-controls"] button { width: 1.6rem; height: 1.6rem; }
   html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav > div { height: 2.7rem; }
   html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav :is(a, button) { gap: 0.05rem; min-height: 0; }
   html[data-ax-density]:not([data-ax-density="normal"]) .mobile-bottom-nav svg { width: 1.05rem; height: 1.05rem; }
@@ -437,15 +447,19 @@ html[data-ax-density]:not([data-ax-density="normal"]) :has(> .ax-tiles) > .grid 
 
 /* Flat two-line rows with inset hairlines; a rail only for states worth noticing. */
 .ax-runs { display: flex; flex-direction: column; }
-.ax-row { display: flex; flex-direction: column; gap: 0.05rem; padding: 0.3rem 0.4rem 0.3rem 0.55rem; text-decoration: none; color: inherit; position: relative; }
+.ax-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: 0.4rem; padding: 0.2rem 0.4rem 0.2rem 0.55rem; text-decoration: none; color: inherit; position: relative; }
+.ax-row > :first-child { align-self: start; margin-top: 0.12rem; }
 .ax-row + .ax-row::before { content: ""; position: absolute; top: 0; left: 1.7rem; right: 0; border-top: 1px solid color-mix(in oklab, var(--border) 80%, transparent); }
 .ax-row:hover { background: color-mix(in oklab, var(--foreground) 5%, transparent); }
-.ax-row-l1 { display: flex; align-items: center; gap: 0.4rem; min-width: 0; font-size: 0.88rem; font-weight: 600; }
-.ax-row-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ax-row-age { flex-shrink: 0; font-size: 0.72rem; color: var(--muted-foreground); }
-.ax-row-l2 { display: flex; flex-wrap: wrap; gap: 0.25rem; padding-left: 1.35rem; font-size: 0.72rem; color: var(--muted-foreground); }
-.ax-row-l2 i { font-style: normal; opacity: 0.5; }
-.dark .ax-row-l2 { --ax-name-l: 68%; }
+/* Title and meta are one paragraph: the meta rides the title's last line and wraps with it.
+   Same size as the title (muted, regular weight) so it never drops under the title's own size. */
+.ax-row-body { min-width: 0; font-size: 0.88rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.ax-row-title { margin-inline-end: 0.15rem; }
+.ax-row-meta { font-size: 1em; font-weight: 400; color: var(--muted-foreground); }
+.ax-row-meta > * { white-space: nowrap; }
+.ax-row-meta i { font-style: normal; opacity: 0.5; margin-inline: 0.2rem; }
+.ax-row-age { font-size: 0.8rem; color: var(--muted-foreground); }
+.dark .ax-row-meta { --ax-name-l: 68%; }
 
 /* Metric block: one line per time window, label column + wrapping value segments. */
 .ax-metrics { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.6rem; padding: 0.35rem 0.5rem; border-block: 1px solid var(--border); font-size: 0.8rem; }
@@ -486,7 +500,7 @@ html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-needs-you .sp
   .ax-runs > .ax-section-line, .ax-runs > .ax-empty { grid-column: 1 / -1; }
   .ax-runs > .ax-row:nth-child(3)::before { display: none; }
 }
-@media (max-width: 767px) { .ax-row-l1 { font-size: 0.84rem; } }
+@media (max-width: 767px) { .ax-row-body { font-size: 0.84rem; } }
 /* The card box is the commitment wrapper around the article. */
 html[data-ax-density]:not([data-ax-density="normal"]) .coordinator-task-commitment {
   border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
@@ -722,4 +736,12 @@ html:not([data-ax-density="normal"]) main .artifact-tile :is(.text-base, .text-l
   html:not([data-ax-density="normal"]) main [class*="space-y-"]:has(> .max-w-2xl + .max-w-2xl) { columns: 2 24rem; column-gap: 1.25rem; max-width: none !important; }
   html:not([data-ax-density="normal"]) main [class*="space-y-"]:has(> .max-w-2xl + .max-w-2xl) > * { break-inside: avoid; max-width: none !important; display: block flow-root; margin-block-end: 0.6rem !important; }
   html:not([data-ax-density="normal"]) main [class*="space-y-"]:has(> .max-w-2xl + .max-w-2xl) > :not(.max-w-2xl) { column-span: all; }
+}
+
+/* ── round 7: readable top strip ───────────────────────────────────────────── */
+/* Top strip numbers never under 10.5px and lighter on their tint (they measured 7.8px at 2.4-4:1). */
+.ax-stat { font-size: max(0.72rem, 10.5px); }
+@media (max-width: 767px) {
+  .ax-stat { height: max(1.45rem, 20px); font-size: max(0.68rem, 10.5px); padding: 0 0.25rem; }
+  html[data-ax-density]:not([data-ax-density="normal"]) .ax-density-btn { height: 20px; padding-inline: 0.2rem; font-size: 10.5px; }
 }
