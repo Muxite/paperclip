@@ -689,6 +689,13 @@ html:not([data-ax-density="normal"]) main :is(.px-4, .px-5, .px-6, .px-8) { padd
 html:not([data-ax-density="normal"]) main :is(.py-3, .py-4, .py-5, .py-6, .py-8, .py-10, .py-12, .py-16, .py-20, .py-24) { padding-block: 0.3rem !important; }
 html:not([data-ax-density="normal"]) main :is(.pt-4, .pt-6, .pt-8, .pt-10, .pt-12) { padding-top: 0.3rem !important; }
 html:not([data-ax-density="normal"]) main :is(.pb-4, .pb-6, .pb-8, .pb-10, .pb-12) { padding-bottom: 0.3rem !important; }
+/* The md+ task chat floats its composer over the scroller; the thread's bottom padding is the composer's
+   height (index.css). The py squeeze above would drop it to 0.3rem and hide the last messages under it. */
+@media (min-width: 768px) {
+  html:not([data-ax-density="normal"]) .coordinator-workspace [data-testid="task-chat-scroller"] > .paperclip-mobile-thread {
+    padding-bottom: calc(var(--task-composer-dock-height, 0px) + var(--spacing) * 4) !important;
+  }
+}
 html:not([data-ax-density="normal"]) main :is(.mt-3, .mt-4, .mt-5, .mt-6, .mt-8, .mt-10, .mt-12) { margin-top: 0.3rem !important; }
 html:not([data-ax-density="normal"]) main :is(.mb-3, .mb-4, .mb-5, .mb-6, .mb-8, .mb-10, .mb-12) { margin-bottom: 0.3rem !important; }
 html:not([data-ax-density="normal"]) main :is(.my-4, .my-6, .my-8, .my-10, .my-12) { margin-block: 0.3rem !important; }
