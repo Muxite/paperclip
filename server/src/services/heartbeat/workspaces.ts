@@ -375,6 +375,7 @@ export async function preflightLowTrustWorkspaceIsolation(input: {
     projectId?: string | null;
   } | null;
   resolveSelectedEnvironmentDriver: () => Promise<string | null | undefined>;
+  privateControllerStorage?: boolean;
 }): Promise<string | null> {
   if (
     input.trustPreset.kind !== "denied" &&
@@ -395,6 +396,7 @@ export async function preflightLowTrustWorkspaceIsolation(input: {
     effectiveExecutionWorkspaceMode: input.effectiveExecutionWorkspaceMode,
     selectedEnvironmentDriver,
     issue: input.issue,
+    privateControllerStorage: input.privateControllerStorage,
   });
 
   return selectedEnvironmentDriver ?? null;
@@ -414,6 +416,7 @@ export async function resolveWorkspaceAfterLowTrustPreflight<
   } | null;
   resolveSelectedEnvironmentDriver: () => Promise<string | null | undefined>;
   resolveWorkspace: () => Promise<TWorkspace>;
+  privateControllerStorage?: boolean;
 }): Promise<{
   selectedEnvironmentDriver: string | null;
   workspace: TWorkspace;
@@ -425,6 +428,7 @@ export async function resolveWorkspaceAfterLowTrustPreflight<
     effectiveExecutionWorkspaceMode: input.effectiveExecutionWorkspaceMode,
     issue: input.issue,
     resolveSelectedEnvironmentDriver: input.resolveSelectedEnvironmentDriver,
+    privateControllerStorage: input.privateControllerStorage,
   });
 
   return {

@@ -48,6 +48,8 @@ export async function assertLowTrustWorkspaceIsolation(input: {
   effectiveExecutionWorkspaceMode: string | null | undefined;
   selectedEnvironmentDriver: string | null | undefined;
   issue: { companyId: string; id?: string | null; projectId?: string | null } | null;
+  /** automax patch: external controllers (Muse, Dot, Grok) run in private controller storage and never see task files. */
+  privateControllerStorage?: boolean;
 }) {
   if (input.resolution.kind === "denied") {
     throw unprocessable(input.resolution.detail, {
@@ -57,12 +59,12 @@ export async function assertLowTrustWorkspaceIsolation(input: {
   }
   if (input.resolution.kind !== "low_trust_review") return;
 
-  if (!input.isolatedWorkspacesEnabled) {
+  if (!input.privateControllerStorage && !input.isolatedWorkspacesEnabled) {
     throw unprocessable("Low-trust execution requires isolated workspaces to be enabled.", {
       code: "low_trust_isolation_unavailable",
     });
   }
-  if (input.effectiveExecutionWorkspaceMode !== "isolated_workspace") {
+  if (!input.privateControllerStorage && input.effectiveExecutionWorkspaceMode !== "isolated_workspace") {
     throw unprocessable("Low-trust execution requires an isolated execution workspace.", {
       code: "low_trust_requires_isolated_workspace",
     });

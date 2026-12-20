@@ -330,6 +330,7 @@ async function prepareHeartbeatWorkspaceLocked(db: Db, input: HeartbeatWorkspace
     trustPreset,
     isolatedWorkspacesEnabled: runtimeWorkspaceSelectionEnabled,
     effectiveExecutionWorkspaceMode,
+    privateControllerStorage: isDotRun, // automax patch: Muse/Dot/Grok use private controller storage, never task files
     issue: issueRef
       ? {
           companyId: agent.companyId,
