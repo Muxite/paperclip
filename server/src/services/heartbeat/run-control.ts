@@ -893,6 +893,15 @@ export function createHeartbeatRunControl(db: Db, dependencies: HeartbeatRunCont
         companyId, runId: sourceRun.id, actorId, reason: "queued_comment_interrupt",
       } });
     }
+    // automax (stuck-task invariant W1): admission would refuse this wake with an
+    // issue_state_guard_mismatch receipt, and the periodic worker would offer it
+    // again every pass, forever. Leave the row deferred and write nothing; the
+    // terminal-task backstop (deferred-wake-settlement.ts) settles it after its
+    // grace period, dead-lettering any person message posted after the close.
+    const guardStatuses = ["todo", "in_progress", "in_review", "blocked", ...(interrupted ? ["done"] : [])];
+    const [task] = await db.select({ status: issues.status, assigneeAgentId: issues.assigneeAgentId }).from(issues)
+      .where(and(eq(issues.companyId, companyId), eq(issues.id, issueId)));
+    if (!task || !guardStatuses.includes(task.status) || task.assigneeAgentId !== wake.agentId) return;
     const deliveryPayload = response ? { ...payload } : withQueuedCommentIdsInWakePayload(payload, commentIds);
     delete deliveryPayload.queuedCommentInterrupt;
     await enqueueWakeup(wake.agentId, {
@@ -905,8 +914,7 @@ export function createHeartbeatRunControl(db: Db, dependencies: HeartbeatRunCont
           }, commentIds),
       requestedByActorType: "user", requestedByActorId: actorId,
       ...(interrupted ? { queuedCommentInterruptId: queueId } : { queuedCommentRequestId: queueId }),
-      issueStateGuard: { assigneeAgentId: wake.agentId,
-        statuses: ["todo", "in_progress", "in_review", "blocked", ...(interrupted ? ["done"] : [])] },
+      issueStateGuard: { assigneeAgentId: wake.agentId, statuses: guardStatuses },
       idempotencyKey: `queued-comment-${interrupted ? "interrupt" : "delivery"}:${queueId}`,
     }, queueId);
   }

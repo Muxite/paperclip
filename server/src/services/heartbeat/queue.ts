@@ -136,6 +136,7 @@ import {
   notFound,
 } from "../../errors.js";
 import { logger } from "../../middleware/logger.js";
+import { settleUnresumableDeferredWakes } from "../deferred-wake-settlement.js";
 import { isUniqueViolation } from "../../db-errors.js";
 import { publishLiveEvent } from "../live-events.js";
 import { allocateHeartbeatRunEventSeq } from "../heartbeat-run-events.js";
@@ -2352,6 +2353,18 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
         logger.error({ err, runId: run.id }, "failed to retry interrupted comment queue");
       });
     }
+
+    // automax (stuck-task invariant W1): every deferred wake reaches a terminal
+    // state. A wake whose task has been done/cancelled past the grace period is
+    // settled (or dead-lettered when a person message after the close is owed).
+    await settleUnresumableDeferredWakes(db, { companyId: scope.companyId, requestId: scope.requestId })
+      .then(settled => {
+        for (const row of settled) logger.warn({ requestId: row.wakeId, issueId: row.issueId, outcome: row.outcome },
+          "deferred wake settled: its task ended before it could run");
+      }).catch(err => {
+        scope.onError?.(err);
+        logger.warn({ err }, "failed to settle deferred wakes on ended tasks");
+      });
 
   }
 
