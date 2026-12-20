@@ -48,7 +48,7 @@ export async function assertLowTrustWorkspaceIsolation(input: {
   effectiveExecutionWorkspaceMode: string | null | undefined;
   selectedEnvironmentDriver: string | null | undefined;
   issue: { companyId: string; id?: string | null; projectId?: string | null } | null;
-  /** automax patch: external controllers (Muse, Dot, Grok) run in private controller storage and never see task files. */
+  /** automax patch: external controllers (Muse, Dot, Grok) run off-host in private controller storage and never see task files: skip workspace isolation and the sandbox driver, keep the boundary. */
   privateControllerStorage?: boolean;
 }) {
   if (input.resolution.kind === "denied") {
@@ -83,7 +83,7 @@ export async function assertLowTrustWorkspaceIsolation(input: {
       code: "low_trust_boundary_mismatch",
     });
   }
-  if (input.selectedEnvironmentDriver !== "sandbox") {
+  if (!input.privateControllerStorage && input.selectedEnvironmentDriver !== "sandbox") {
     throw unprocessable("Low-trust execution requires a sandbox environment driver.", {
       code: "low_trust_requires_sandbox_environment",
     });

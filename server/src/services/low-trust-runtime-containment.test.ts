@@ -3,7 +3,7 @@ import { assertLowTrustWorkspaceIsolation } from "./low-trust-runtime-containmen
 import type { TrustPresetResolution } from "./trust-preset-resolver.js";
 
 // automax patch: external controllers (Muse, Dot, Grok) run in private controller storage, so the
-// isolated-workspace requirement does not apply to them; the trust boundary still does.
+// isolated-workspace and sandbox-driver requirements do not apply to them; the trust boundary still does.
 const companyId = "company-1";
 const lowTrust = (projectIds: string[]): TrustPresetResolution => ({
   kind: "low_trust_review",
@@ -29,6 +29,17 @@ describe("assertLowTrustWorkspaceIsolation", () => {
 
   it("lets an external controller with private storage pass without an isolated workspace", async () => {
     await expect(assertLowTrustWorkspaceIsolation({ ...base, privateControllerStorage: true })).resolves.toBeUndefined();
+  });
+
+  it("lets an external controller run without a sandbox driver (nothing executes on the host)", async () => {
+    await expect(assertLowTrustWorkspaceIsolation({ ...base, privateControllerStorage: true, selectedEnvironmentDriver: "local" }))
+      .resolves.toBeUndefined();
+  });
+
+  it("still requires a sandbox driver for ordinary low-trust runs", async () => {
+    await expect(assertLowTrustWorkspaceIsolation({
+      ...base, isolatedWorkspacesEnabled: true, effectiveExecutionWorkspaceMode: "isolated_workspace", selectedEnvironmentDriver: "local",
+    })).rejects.toThrow(/sandbox environment driver/);
   });
 
   it("keeps the trust boundary for external controllers", async () => {
