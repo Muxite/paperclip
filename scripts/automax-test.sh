@@ -21,6 +21,27 @@ set -uo pipefail
 umask 022
 
 cd "$(git rev-parse --show-toplevel)"
+
+# Run every test in a private temp dir with no git metadata above it (AUT-356). A stray /tmp/.git (empty dir
+# found 2026-12-20) made git-mount-boundary, heartbeat-stop-queued-task, heartbeat-native-restart-suspension,
+# heartbeat-retry-scheduling and low-trust-red-team-routes fail: their fixtures under os.tmpdir() see a
+# "git repo" above them. Refuse to run rather than report failures that are the host's, not the code's.
+tmp_base=${AUTOMAX_TEST_TMP_BASE:-$HOME/.cache/automax-test}
+mkdir -p "$tmp_base" && run_tmp=$(mktemp -d "$tmp_base/run.XXXXXX") || { echo "cannot make test temp dir under $tmp_base" >&2; exit 2; }
+trap 'rm -rf "$run_tmp"' EXIT
+export TMPDIR="$run_tmp"
+d=$run_tmp
+while :; do
+  for name in .git HEAD objects refs; do
+    if [ -e "$d/$name" ] || [ -L "$d/$name" ]; then
+      echo "refusing to run: git metadata at $d/$name sits above the test temp dir; set AUTOMAX_TEST_TMP_BASE or remove it" >&2
+      exit 2
+    fi
+  done
+  [ "$d" = / ] && break
+  d=$(dirname "$d")
+done
+
 batch=8 cap=5 quick=0 list=0 base="" from=1
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -82,6 +103,8 @@ done
 [ -n "$line" ] && chunks+=("$line")
 n=${#files[@]}
 batches=${#chunks[@]}
+# An empty selection is not a green run (AUT-356: "0 batches green" was stamped as tests-green).
+if [ "$n" -eq 0 ] || [ "$batches" -eq 0 ]; then echo "no test files selected; nothing ran, refusing to report green" >&2; exit 1; fi
 echo "selected $n test files in $batches batches of <= $batch (grouped by vitest project)"
 
 wait_for_ram() {
@@ -95,7 +118,8 @@ wait_for_ram() {
 }
 
 failed_batches=()
-log_dir=${AUTOMAX_TEST_LOG_DIR:-$(mktemp -d -t automax-test.XXXXXX)}
+ran_ok=0
+log_dir=${AUTOMAX_TEST_LOG_DIR:-$(mktemp -d "$tmp_base/logs.XXXXXX")}  # outside run_tmp: logs outlive the run
 start=$(date +%s)
 for ((b = 0; b < batches; b++)); do
   num=$((b + 1))
@@ -104,9 +128,12 @@ for ((b = 0; b < batches; b++)); do
   wait_for_ram
   log="$log_dir/batch-$num.log"
   printf 'batch %d/%d (%s, %d files) ... ' "$num" "$batches" "$pdir" "${#chunk[@]}"
+  # A batch counts as green only if vitest exits 0 AND reports a test count: exit 0 with no "Tests" line ran nothing.
   if (cd "$pdir" && nice -n 10 "$capped" "$cap" -- npx vitest run --maxWorkers="${AUTOMAX_TEST_WORKERS:-1}" \
-       --hookTimeout="${AUTOMAX_TEST_HOOK_MS:-180000}" --testTimeout="${AUTOMAX_TEST_MS:-120000}" "${chunk[@]}") >"$log" 2>&1; then
+       --hookTimeout="${AUTOMAX_TEST_HOOK_MS:-180000}" --testTimeout="${AUTOMAX_TEST_MS:-120000}" "${chunk[@]}") >"$log" 2>&1 \
+     && grep -qE '^ +Tests +[0-9]+ passed' "$log"; then
     echo "ok  $(grep -E '^ +Tests ' "$log" | tail -1 | sed 's/^ *//')"
+    ran_ok=$((ran_ok + 1))
   else
     echo "FAIL $(grep -E '^ +Tests ' "$log" | tail -1 | sed 's/^ *//')  log: $log"
     grep -E '^ (FAIL|×) ' "$log" | sort -u | head -20 | sed 's/^/    /'
@@ -118,4 +145,9 @@ if [ ${#failed_batches[@]} -gt 0 ]; then
   echo "FAILED batches: ${failed_batches[*]} (rerun one with --from N, or open its log)"
   exit 1
 fi
-echo "all automax regression tests passed"
+expected=$((batches - from + 1)); [ "$expected" -lt 1 ] && expected=0
+if [ "$ran_ok" -eq 0 ] || [ "$ran_ok" -ne "$expected" ]; then
+  echo "only $ran_ok of $expected batches ran green; refusing to report green" >&2
+  exit 1
+fi
+echo "all automax regression tests passed: $ran_ok/$batches batches green, $n files"
