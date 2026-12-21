@@ -752,3 +752,82 @@ html:not([data-ax-density="normal"]) main .artifact-tile :is(.text-base, .text-l
   .ax-stat { height: max(1.45rem, 20px); font-size: max(0.68rem, 10.5px); padding: 0 0.25rem; }
   html[data-ax-density]:not([data-ax-density="normal"]) .ax-density-btn { height: 20px; padding-inline: 0.2rem; font-size: 10.5px; }
 }
+
+/* ---- automax patch: departments + guidance lines (DepartmentChart.tsx, automax docs/ORG.md).
+   Departments side by side, each a tinted box with its reporting tree; guidance curves on a shared SVG
+   above the boxes and below the cards. Phone: one column, curves bulge to the right edge. */
+.ax-org-chart { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow: auto; margin-top: var(--ax-org-top, 0px); font-size: 0.82rem; line-height: 1.2; }
+.ax-org-legend {
+  position: sticky; top: 0; left: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem;
+  padding: 0.25rem 0.35rem; background: color-mix(in oklab, var(--background) 92%, transparent); backdrop-filter: blur(4px);
+  border-bottom: 1px solid var(--border);
+}
+.ax-org-legend-item {
+  display: inline-flex; align-items: center; gap: 0.25em; padding: 0.1em 0.4em; border-radius: 0.25rem; font-weight: 600;
+  border: 1px solid color-mix(in oklab, var(--ax-kind, var(--foreground)) 60%, transparent);
+  background: color-mix(in oklab, var(--ax-kind, var(--foreground)) 18%, transparent); color: var(--foreground); cursor: pointer;
+}
+.ax-org-legend-item b { font-family: var(--font-mono, monospace); opacity: 0.8; }
+.ax-org-legend-item[data-off] { opacity: 0.4; text-decoration: line-through; background: none; }
+.ax-org-legend-static { cursor: default; --ax-kind: var(--muted-foreground); }
+.ax-org-legend-clear { --ax-kind: #f43f5e; }
+.ax-org-legend-hint { color: var(--muted-foreground); font-size: 0.9em; }
+.ax-org-legend-solid { stroke: var(--muted-foreground); stroke-width: 2.5; }
+.ax-org-legend-dash { stroke: var(--ax-kind); stroke-width: 2.5; stroke-dasharray: 5 3; }
+
+.ax-org-surface {
+  position: relative; isolation: isolate; display: grid; gap: 0.5rem; padding: 0.5rem 1.6rem 1.5rem 0.5rem; align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
+}
+.ax-org-dept {
+  border: 2px solid var(--ax-dept); border-radius: 0.45rem; padding: 0 0.35rem 0.4rem;
+  background: color-mix(in oklab, var(--ax-dept) 11%, var(--background));
+}
+.ax-org-dept-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin: 0 -0.35rem 0.35rem; padding: 0.25rem 0.45rem;
+  background: var(--ax-dept); color: #fff; border-radius: 0.25rem 0.25rem 0 0; font-weight: 700;
+}
+.ax-org-dept-icon { width: 1.1em; height: 1.1em; }
+.ax-org-dept-name { font-size: 1.08em; letter-spacing: 0.01em; }
+.ax-org-dept-count { padding: 0 0.35em; border-radius: 999px; background: rgb(0 0 0 / 0.25); font-family: var(--font-mono, monospace); font-size: 0.85em; }
+.ax-org-dept-about { flex-basis: 100%; font-weight: 500; font-size: 0.85em; opacity: 0.92; }
+
+.ax-org-tree, .ax-org-children { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.ax-org-children { margin-top: 0.3rem; margin-left: 0.55rem; padding-left: 0.6rem; border-left: 2.5px solid color-mix(in oklab, var(--ax-dept) 75%, var(--foreground)); }
+.ax-org-children > .ax-org-node { position: relative; }
+.ax-org-children > .ax-org-node::before {
+  content: ""; position: absolute; left: -0.6rem; top: 0.85rem; width: 0.55rem;
+  border-top: 2.5px solid color-mix(in oklab, var(--ax-dept) 75%, var(--foreground));
+}
+.ax-org-card {
+  position: relative; z-index: 2; display: flex; flex-direction: column; gap: 0.15rem; padding: 0.25rem 0.35rem;
+  border: 1px solid color-mix(in oklab, var(--ax-dept) 45%, var(--border)); border-left: 4px solid var(--ax-dept);
+  border-radius: 0.3rem; background: var(--card); cursor: pointer; transition: opacity 120ms, box-shadow 120ms;
+}
+.ax-org-card[data-ax-focus] { box-shadow: 0 0 0 2px var(--ax-dept), 0 4px 14px rgb(0 0 0 / 0.25); }
+.ax-org-card[data-ax-dim] { opacity: 0.38; }
+.ax-org-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.ax-org-card-head .ax-agent-facts { display: inline-flex; flex-wrap: wrap; gap: 0.15rem; }
+.ax-org-card-head .ax-chip { margin-inline-start: 0; }
+.ax-org-crown { width: 1em; height: 1em; color: #eab308; }
+.ax-org-name { text-decoration: none; min-width: 0; }
+.ax-org-model { font-family: var(--font-mono, monospace); font-size: 0.85em; padding: 0 0.3em; border-radius: 0.2rem; background: color-mix(in oklab, var(--foreground) 12%, transparent); }
+.ax-org-status { font-weight: 700; font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.03em; }
+.ax-org-title { color: var(--muted-foreground); font-size: 0.92em; overflow-wrap: anywhere; }
+.ax-org-lines { display: flex; flex-wrap: wrap; gap: 0.2rem; }
+.ax-org-line {
+  display: inline-flex; align-items: center; gap: 0.2em; padding: 0 0.3em; border-radius: 0.2rem; font-size: 0.86em; font-weight: 600;
+  border: 1px dashed color-mix(in oklab, var(--ax-kind, var(--muted-foreground)) 80%, transparent);
+  background: color-mix(in oklab, var(--ax-kind, var(--muted-foreground)) 20%, transparent);
+}
+.ax-org-line[data-dir="in"] { font-weight: 500; opacity: 0.85; }
+.ax-org-line[data-lit] { outline: 2px solid var(--ax-kind); }
+.ax-org-line-kind { opacity: 0.8; }
+.ax-org-line-report { --ax-kind: var(--muted-foreground); border-style: solid; }
+
+.ax-org-guides { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; }
+.ax-org-guide { fill: none; stroke-width: 2.25; stroke-dasharray: 6 4; opacity: 0.8; transition: opacity 120ms, stroke-width 120ms; }
+.ax-org-guide[data-state="faded"] { opacity: 0.08; }
+.ax-org-guide[data-state="lit"] { opacity: 1; stroke-width: 3.5; }
+/* The department chart has no camera: hide upstream's zoom/fit controls while it is shown. */
+.agents-org-surface:has(.ax-org-chart) .agents-org-controls-reveal { display: none; }

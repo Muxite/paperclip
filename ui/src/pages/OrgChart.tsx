@@ -1,4 +1,5 @@
 import { AdapterMark } from "@/components/AdapterMark";
+import { AxDepartmentChartHook } from "@/automax/DepartmentChartHook"; // automax patch
 import { models as claudeModels } from "@paperclipai/adapter-claude-local";
 import { models as codexModels } from "@paperclipai/adapter-codex-local";
 import { composerDefaultModel, EFFORT_LABELS, readComposerRunSettings } from "@/components/task-chat/composer-run-settings";
@@ -505,6 +506,7 @@ export function OrgChart({ orgTree: providedOrgTree, agents: providedAgents, mat
     return <EmptyState icon={Network} message="No organizational hierarchy defined." />;
   }
 
+  const axDepartments = AxDepartmentChartHook({ orgTree, agents, matchingAgentIds }); if (axDepartments) return axDepartments; // automax patch
   return (
     <div
       className={embedded

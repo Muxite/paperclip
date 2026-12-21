@@ -20,6 +20,12 @@ root font size (XS/S/M, or L = upstream) and a condensed font, saved in localSto
 default to S. Dense levels wrap `truncate` titles to 3 lines, shrink touch floors and rows, and
 hide pin/drag handles (L brings them back). Titles render "[slug]" as a chip and drop "(due none)".
 
+Departments (`ui/src/automax/departments.ts`, `DepartmentChart.tsx`, hook in `pages/OrgChart.tsx`): once the
+automax company sync writes `metadata.automax` on agents, the org view draws each department as a coloured box
+with its own reporting tree, side by side (one column on phones), plus guidance lines (reviews, approves,
+consults, feeds into, any new kind) as dashed curves with a legend that toggles each kind; hover or tap a card
+lights its lines. No migration: departments and edges live in agent metadata (automax docs/ORG.md).
+
 Sketch pad (`ui/src/automax/sketch/`): Excalidraw in the task composer's add menu. Sketches live in
 an IndexedDB library (`store.ts`): autosaved 0.5 s after each change, a crash copy in localStorage
 when the tab hides, kept after attaching, and reopened from History. Each sketch keeps thinned
