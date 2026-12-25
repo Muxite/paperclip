@@ -1546,6 +1546,63 @@ describe("issue execution policy transitions", () => {
     });
   });
 
+  describe("approval refusal re-runs review", () => {
+    it("sends the resubmitted rework back through the review stage", () => {
+      const policy = twoStagePolicy();
+      const reviewStageId = policy.stages[0].id;
+      const approvalStageId = policy.stages[1].id;
+      const refused = applyIssueExecutionPolicyTransition({
+        issue: {
+          status: "in_review",
+          assigneeAgentId: null,
+          assigneeUserId: ctoUserId,
+          executionPolicy: policy,
+          executionState: {
+            status: "pending",
+            currentStageId: approvalStageId,
+            currentStageIndex: 1,
+            currentStageType: "approval",
+            currentParticipant: { type: "user", userId: ctoUserId },
+            returnAssignee: { type: "agent", agentId: coderAgentId },
+            completedStageIds: [reviewStageId],
+            lastDecisionId: null,
+            lastDecisionOutcome: null,
+          },
+        },
+        policy,
+        requestedStatus: "in_progress",
+        requestedAssigneePatch: {},
+        actor: { userId: ctoUserId },
+        commentBody: "Not happy with the approach, needs rework",
+      });
+      expect(refused.patch.executionState).toMatchObject({
+        status: "changes_requested",
+        completedStageIds: [],
+      });
+
+      const resubmitted = applyIssueExecutionPolicyTransition({
+        issue: {
+          status: "in_progress",
+          assigneeAgentId: coderAgentId,
+          assigneeUserId: null,
+          executionPolicy: policy,
+          executionState: refused.patch.executionState as IssueExecutionState,
+        },
+        policy,
+        requestedStatus: "in_review",
+        requestedAssigneePatch: {},
+        actor: { agentId: coderAgentId },
+      });
+      expect(resubmitted.patch.status).toBe("in_review");
+      expect(resubmitted.patch.assigneeAgentId).toBe(qaAgentId);
+      expect(resubmitted.patch.executionState).toMatchObject({
+        status: "pending",
+        currentStageId: reviewStageId,
+        currentStageType: "review",
+      });
+    });
+  });
+
   describe("user participants", () => {
     it("handles user-type reviewer participant correctly", () => {
       const policy = makePolicy([
