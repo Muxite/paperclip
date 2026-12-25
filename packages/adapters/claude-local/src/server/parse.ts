@@ -247,10 +247,21 @@ export function detectClaudeLoginRequired(input: {
   const parsed = input.parsed ?? null;
   const resultText = asString(parsed?.result, "").trim();
 
-  // The legacy login-prompt markers keep their broad scope. They match against
-  // every output line, which includes the parsed result, the parsed errors, and
-  // the raw stdout and stderr.
-  const promptLines = [resultText, ...extractClaudeErrorMessages(parsed ?? {}), input.stdout, input.stderr]
+  // The legacy login-prompt markers match only where a login prompt can be:
+  // - a parsed run that succeeded has a final result, so it cannot be a login
+  //   prompt; its stdout is model and skill text (e.g. the word "unauthorized");
+  // - a parsed run that failed: its final result, its parsed errors and stderr;
+  //   raw stdout is model output and stays out of the scan;
+  // - no parsed result at all: nothing shows the run succeeded, so the full
+  //   output is scanned as before.
+  const failedParsedRun = parsed !== null && claudeResultIndicatesAuthFailure(parsed);
+  const promptSources =
+    parsed === null
+      ? [input.stdout, input.stderr]
+      : failedParsedRun
+        ? [resultText, ...extractClaudeErrorMessages(parsed), input.stderr]
+        : [];
+  const promptLines = promptSources
     .join("\n")
     .split(/\r?\n/)
     .map((line) => line.trim())

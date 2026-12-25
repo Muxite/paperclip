@@ -116,6 +116,44 @@ describe("detectClaudeLoginRequired", () => {
     ).toBe(false);
   });
 
+  it("does not classify a successful run whose stdout contains the bare word unauthorized", () => {
+    // Run 27cf24c3: a successful run read a skill file that says "unauthorized",
+    // and the broad login markers flagged it. A parsed success has a final result,
+    // so the login-prompt markers do not scan stdout at all.
+    const parsed = { is_error: false, subtype: "success", result: "done" };
+    expect(
+      detectClaudeLoginRequired({
+        parsed,
+        stdout: '{"type":"user","message":{"content":"Return 403 unauthorized for a missing token"}}',
+        stderr: "",
+      }).requiresLogin,
+    ).toBe(false);
+  });
+
+  it("classifies a failed parsed run whose final result asks for /login", () => {
+    const parsed = {
+      is_error: true,
+      subtype: "error_during_execution",
+      result: "Invalid API key · Please run /login",
+    };
+    expect(
+      detectClaudeLoginRequired({ parsed, stdout: "", stderr: "" }).requiresLogin,
+    ).toBe(true);
+  });
+
+  it("does not scan raw stdout of a failed parsed run for login markers", () => {
+    // A failed run whose final result says nothing about login, while the model's
+    // stdout text quotes "please log in". Only the final result and stderr count.
+    const parsed = { is_error: true, subtype: "error_max_turns", result: "stopped" };
+    expect(
+      detectClaudeLoginRequired({
+        parsed,
+        stdout: '{"type":"assistant","message":{"content":[{"type":"text","text":"Please log in to continue"}]}}',
+        stderr: "",
+      }).requiresLogin,
+    ).toBe(false);
+  });
+
   it("keeps a transient failure with an assistant token phrase on the transient lane", () => {
     // The run fails on a 503 transient error. The token phrase appears only in
     // the raw stdout assistant event, not the parsed result, so the run stays
