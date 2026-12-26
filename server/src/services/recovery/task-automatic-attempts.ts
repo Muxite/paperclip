@@ -2,6 +2,7 @@ import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { activityLog, heartbeatRuns, type Db } from "@paperclipai/db";
 import { ASSIGNED_WORK_CONTINUED_ACTION, AUTOMATIC_RETRY_REASONS, SCHEDULER_TRANSIENT_RETRY_REASON, freshContinuationTimes, startedOrPendingAutomaticRetry } from "./continuation-ledger.js";
 import { CONTINUATION_CAP, CONTINUATION_CAP_WINDOW_MS } from "./assigned-work-invariant.js";
+import { sameFailureLoopForIssue } from "./same-failure-loop.js"; // automax patch (AUT-491)
 
 export { ASSIGNED_WORK_CONTINUED_ACTION, SCHEDULER_TRANSIENT_RETRY_REASON };
 export const PAUSED_FOR_AUTOMATIC_WORK = "pausedForAutomaticWork";
@@ -32,6 +33,7 @@ export async function taskAutomaticAttempts(db: Db, companyId: string, issueId: 
 }
 
 export async function transientRetryWithinTaskCap(db: Db, companyId: string, issueId: string, at: Date) {
+  if (await sameFailureLoopForIssue(db, companyId, issueId)) return false; // automax patch (AUT-491): same failure 5x in a row
   const attempts = await taskAutomaticAttempts(db, companyId, issueId, at);
   return attempts.continuations.length === 0 || attempts.started.length < CONTINUATION_CAP;
 }
