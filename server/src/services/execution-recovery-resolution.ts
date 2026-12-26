@@ -13,6 +13,7 @@ import { isInterruptedNativePreparationCandidate } from "./cancelled-native-star
 import { persistActivity } from "./activity-log.js";
 import { appendHeartbeatRunEvent } from "./heartbeat-run-events.js";
 import { foldWaitingRetriesIntoContinuation } from "./fresh-continuation-retry-fold.js";
+import { SAME_FAILURE_STOP_RUNS, sameFailureLoopForIssue } from "./recovery/same-failure-loop.js"; // automax patch (AUT-491)
 import { logger } from "../middleware/logger.js";
 import { and, asc, eq, exists, inArray, isNull, not, or, sql } from "drizzle-orm";
 import {
@@ -552,6 +553,18 @@ export async function deliverReconciledExecutions(
         if (await deferForProviderQuotaLockout(db, action)) { seenAgents.add(action.returnOwnerAgentId); continue; }
         if (!await agentHasRoom(action, action.returnOwnerAgentId, kind)) {
           seenAgents.add(action.returnOwnerAgentId);
+          continue;
+        }
+        // automax patch (AUT-491): the same failure five runs in a row stops the restart; the task goes blocked
+        // with that error, and the failure investigator takes it from there.
+        const loop = await sameFailureLoopForIssue(db, action.companyId, task.id);
+        if (loop) {
+          const at = new Date();
+          await db.update(issues).set({ status: "blocked", updatedAt: at })
+            .where(and(eq(issues.id, task.id), not(eq(issues.status, "blocked"))));
+          await db.update(issueRecoveryActions).set({ status: "resolved", outcome: "blocked", resolvedAt: at, updatedAt: at,
+            nextAction: `Stopped after ${SAME_FAILURE_STOP_RUNS} runs in a row with ${loop.errorCode}: ${loop.error.slice(0, 200)}` })
+            .where(eq(issueRecoveryActions.id, action.id));
           continue;
         }
         const slot = await reserveAutomaticRunCreation(db, action.companyId, { issueId: task.id, sourceRunId: decision.runId });

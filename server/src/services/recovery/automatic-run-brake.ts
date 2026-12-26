@@ -57,6 +57,7 @@ export type AutomaticRunOutcomeFacts = {
   hasOutput: boolean;
   providerWorkStarted: string | null;
   nativePreDispatchFailure?: unknown;
+  error?: string | null; // automax patch (AUT-491)
 };
 
 export type AutomaticRunOutcomeRules = {
@@ -79,12 +80,16 @@ export function automaticRunOutcomeRules(): Promise<AutomaticRunOutcomeRules> {
   return outcomeRules;
 }
 
+export const QUOTA_REFUSAL_TEXT = /out of credits|insufficient_quota|credit balance is too low|usage limit|quota (?:reached|exceeded)/i;
+
 export function classifyAutomaticRunOutcome(run: AutomaticRunOutcomeFacts, rules: AutomaticRunOutcomeRules): AutomaticRunOutcome {
   if (run.status === "running") return run.executionStage === "dispatching" || run.hasOutput ? "healthy" : "neutral";
   if (!run.startedAt || run.status === "cancelled" || !["succeeded", "failed", "timed_out", "interrupted"].includes(run.status)) return "neutral";
   if (run.status === "succeeded" || isPersonOwnedFailureCode(run.errorCode)) return "healthy";
   if (isRestartClassFailureCode(run.errorCode)) return "neutral";
-  const startPhase = run.providerWorkStarted === "false" || rules.isTransientSetupCode(run.errorCode)
+  // automax patch (AUT-491): "out of credits" means the provider never took the work; count it as before starting.
+  const quotaRefusal = run.status === "failed" && run.errorCode === "adapter_failed" && QUOTA_REFUSAL_TEXT.test(run.error ?? "");
+  const startPhase = quotaRefusal || run.providerWorkStarted === "false" || rules.isTransientSetupCode(run.errorCode)
     || rules.hasNativePreDispatchFailureRecord({ nativePreDispatchFailure: run.nativePreDispatchFailure })
     || (run.runtimeMode === "legacy" && run.executionStage === "preparing");
   return startPhase ? "failed_before_starting" : "healthy";
@@ -97,6 +102,7 @@ type SignalRow = {
   id: string;
   status: string;
   error_code: string | null;
+  error: string | null; // automax patch (AUT-491)
   runtime_mode: string | null;
   execution_stage: string | null;
   started_at: string | Date | null;
@@ -162,7 +168,7 @@ function rampStep(stateChangedAt: Date, now: Date) {
 
 const outcomeFacts = (row: SignalRow): AutomaticRunOutcomeFacts => ({ status: row.status, errorCode: row.error_code,
   runtimeMode: row.runtime_mode, executionStage: row.execution_stage, startedAt: toDate(row.started_at), hasOutput: row.has_output,
-  providerWorkStarted: row.provider_work_started, nativePreDispatchFailure: row.native_pre_dispatch });
+  providerWorkStarted: row.provider_work_started, nativePreDispatchFailure: row.native_pre_dispatch, error: row.error });
 
 const latest = (values: Array<number | null | undefined>) => {
   const known = values.filter((value): value is number => typeof value === "number");
@@ -247,7 +253,7 @@ export function createAutomaticRunBrake(options: { loadRules?: () => Promise<Aut
     const lower = state === "open"
       ? sql`coalesce(${changedAt?.toISOString() ?? null}::timestamptz, now() - ${`${AUTOMATIC_RUN_BRAKE.windowMs} milliseconds`}::interval)`
       : sql`greatest(now() - ${`${AUTOMATIC_RUN_BRAKE.windowMs} milliseconds`}::interval, ${changedAt?.toISOString() ?? null}::timestamptz)`;
-    const columns = sql`r.id, r.status, r.error_code, r.runtime_mode, r.execution_stage, r.started_at, r.finished_at, r.created_at,
+    const columns = sql`r.id, r.status, r.error_code, r.error, r.runtime_mode, r.execution_stage, r.started_at, r.finished_at, r.created_at,
       r.last_output_at is not null as has_output, r.result_json #>> '{executionRecovery,providerWorkStarted}' as provider_work_started,
       r.result_json -> 'nativePreDispatchFailure' as native_pre_dispatch, r.retry_of_run_id, r.scheduled_retry_reason,
       jsonb_build_object('wakeReason', r.context_snapshot->'wakeReason', 'previousRunId', r.context_snapshot->'previousRunId',
@@ -304,7 +310,7 @@ export function createAutomaticRunBrake(options: { loadRules?: () => Promise<Aut
     if (row.state !== "open" || !row.probeRunId) return row;
     const known = rows.find(candidate => candidate.id === row.probeRunId);
     const [probe] = known ? [known] : [...await db.execute<SignalRow>(sql`
-      select r.id, r.status, r.error_code, r.runtime_mode, r.execution_stage, r.started_at, r.finished_at, r.created_at,
+      select r.id, r.status, r.error_code, r.error, r.runtime_mode, r.execution_stage, r.started_at, r.finished_at, r.created_at,
         r.last_output_at is not null as has_output, r.result_json #>> '{executionRecovery,providerWorkStarted}' as provider_work_started,
         r.result_json -> 'nativePreDispatchFailure' as native_pre_dispatch
       from heartbeat_runs r where r.company_id = ${row.companyId} and r.id = ${row.probeRunId}`)];
