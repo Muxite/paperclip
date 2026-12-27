@@ -2,19 +2,19 @@
 import { afterEach, expect, it } from "vitest";
 import { agents, heartbeatRuns } from "@paperclipai/db";
 import { AgentRunSlotsFull, assertAgentRunSlotFree } from "../services/heartbeat/run-slot-admission.js";
-import { automaxLocalHost, automaxMaxLocalRuns } from "./host-run-cap.js";
+import { automaxLocalHost, automaxMaxLocalRuns, automaxReservedLocalRuns } from "./host-run-cap.js";
 import { describeIssueRecovery, issueRecoveryFixture } from "../__tests__/issue-recovery.test-fixture.js";
 
 describeIssueRecovery("automax host run cap", () => {
   const state = issueRecoveryFixture();
-  const saved = { cap: process.env.AUTOMAX_MAX_LOCAL_RUNS, host: process.env.AUTOMAX_HOST };
+  const saved = { cap: process.env.AUTOMAX_MAX_LOCAL_RUNS, host: process.env.AUTOMAX_HOST, reserved: process.env.AUTOMAX_RESERVED_LOCAL_RUNS };
   afterEach(() => {
-    for (const [k, v] of [["AUTOMAX_MAX_LOCAL_RUNS", saved.cap], ["AUTOMAX_HOST", saved.host]] as const)
+    for (const [k, v] of [["AUTOMAX_MAX_LOCAL_RUNS", saved.cap], ["AUTOMAX_HOST", saved.host], ["AUTOMAX_RESERVED_LOCAL_RUNS", saved.reserved]] as const)
       if (v === undefined) delete process.env[k]; else process.env[k] = v;
   });
 
-  async function agent(companyId: string, name: string, adapterType: string, machine?: string) {
-    const [a] = await state.db.insert(agents).values({ companyId, name, role: "engineer", status: "idle", adapterType,
+  async function agent(companyId: string, name: string, adapterType: string, machine?: string, role = "engineer") {
+    const [a] = await state.db.insert(agents).values({ companyId, name, role, status: "idle", adapterType,
       adapterConfig: machine ? { env: { AUTOMAX_MACHINE: { type: "plain", value: machine } } } : {},
       runtimeConfig: { heartbeat: { enabled: false, wakeOnDemand: true, maxConcurrentRuns: 5 } } }).returning();
     return a!.id;
@@ -36,6 +36,7 @@ describeIssueRecovery("automax host run cap", () => {
   it("holds a local run once the host is full, counting only runs that execute here", async () => {
     const { companyId } = await state.fixture();
     process.env.AUTOMAX_HOST = "jifan";
+    process.env.AUTOMAX_RESERVED_LOCAL_RUNS = "0";  // this case is the plain cap; the reserved slot has its own test
     const maker = await agent(companyId, "maker", "claude_local");
     const reviewer = await agent(companyId, "reviewer", "agy_local");
     const lite = await agent(companyId, "intern", "lite_local");
@@ -60,6 +61,30 @@ describeIssueRecovery("automax host run cap", () => {
     await expect(assertAgentRunSlotFree(state.db, await run(companyId, lite, "queued"))).resolves.toBeUndefined();
     await expect(assertAgentRunSlotFree(state.db, await run(companyId, remote, "queued"))).resolves.toBeUndefined();
   }, 600_000);
+
+  it("reserves a host slot for short lead runs: long jobs stop one slot short of the cap", async () => {
+    const { companyId } = await state.fixture();
+    process.env.AUTOMAX_HOST = "jifan";
+    process.env.AUTOMAX_MAX_LOCAL_RUNS = "2";   // default reserve: 1
+    const builder = await agent(companyId, "builder", "claude_local");
+    const lead = await agent(companyId, "lead", "claude_local", undefined, "pm");
+    await run(companyId, builder, "running");                       // one long job holds the non-reserved slot
+    await expect(assertAgentRunSlotFree(state.db, await run(companyId, builder, "queued")))
+      .rejects.toBeInstanceOf(AgentRunSlotsFull);                  // a second long job may not take the reserved slot
+    await expect(assertAgentRunSlotFree(state.db, await run(companyId, lead, "queued")))
+      .resolves.toBeUndefined();                                    // the lead's short run gets it
+    await run(companyId, lead, "running");                          // host now at the cap: 2 of 2
+    await expect(assertAgentRunSlotFree(state.db, await run(companyId, lead, "queued")))
+      .rejects.toBeInstanceOf(AgentRunSlotsFull);                  // the total cap still holds for leads too
+  }, 600_000);
+
+  it("reserved slot: default 1, never the whole cap", () => {
+    expect(automaxReservedLocalRuns(4, {})).toBe(1);
+    expect(automaxReservedLocalRuns(4, { AUTOMAX_RESERVED_LOCAL_RUNS: "0" })).toBe(0);
+    expect(automaxReservedLocalRuns(4, { AUTOMAX_RESERVED_LOCAL_RUNS: "9" })).toBe(3);
+    expect(automaxReservedLocalRuns(1, {})).toBe(0);
+    expect(automaxReservedLocalRuns(4, { AUTOMAX_RESERVED_LOCAL_RUNS: "x" })).toBe(1);
+  });
 
   it("does not count the run a retry replaces", async () => {
     const { companyId } = await state.fixture();
