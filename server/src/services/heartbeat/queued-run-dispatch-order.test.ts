@@ -415,3 +415,39 @@ describe("deep per-agent queue: a recovery burst behind 20 busy slots (paperclip
     expect(started[0]!.wakeReason).toBe("issue_assigned");
   });
 });
+
+// automax patch (AUT-712): a run someone waits on starts before one nobody waits on, within the same tier.
+describe("waiters go first within a tier (automax patch, AUT-712)", () => {
+  const ids = (runs: QueuedRunDispatchFacts[]) => runs.map(entry => entry.id);
+
+  it("starts a run whose task blocks open tasks before an older run nobody waits on", () => {
+    const idle = run({ wakeReason: "issue_assigned", createdAt: minutesAgo(50) });
+    const waited = run({ wakeReason: "issue_assigned", createdAt: minutesAgo(5), blockedOpen: 2 });
+    expect(ids(orderQueuedRunsForDispatch([idle, waited], { now, startsSinceRecovery: 0 }))).toEqual([waited.id, idle.id]);
+    expect(ids(queuedRunDispatchLine([idle, waited], { now, startsSinceRecovery: 0 }))).toEqual([waited.id, idle.id]);
+  });
+
+  it("starts an owner-asked run before an older run nobody asked for", () => {
+    const idle = run({ wakeReason: "issue_assigned", createdAt: minutesAgo(50) });
+    const asked = run({ wakeReason: "issue_assigned", createdAt: minutesAgo(5), ownerAsk: true });
+    expect(ids(orderQueuedRunsForDispatch([idle, asked], { now, startsSinceRecovery: 0 }))).toEqual([asked.id, idle.id]);
+  });
+
+  it("ranks more blocked tasks above an owner ask", () => {
+    const asked = run({ wakeReason: "issue_assigned", createdAt: minutesAgo(5), ownerAsk: true });
+    const blocking = run({ wakeReason: "issue_assigned", createdAt: minutesAgo(10), blockedOpen: 3 });
+    expect(ids(orderQueuedRunsForDispatch([asked, blocking], { now, startsSinceRecovery: 0 }))).toEqual([blocking.id, asked.id]);
+  });
+
+  it("does not let a lower-priority idle run beat a run with waiters", () => {
+    const urgentIdle = run({ wakeReason: "issue_assigned", createdAt: minutesAgo(50), priorityRank: 0 });
+    const waited = run({ wakeReason: "issue_assigned", createdAt: minutesAgo(5), priorityRank: 3, blockedOpen: 1 });
+    expect(ids(orderQueuedRunsForDispatch([urgentIdle, waited], { now, startsSinceRecovery: 0 }))).toEqual([waited.id, urgentIdle.id]);
+  });
+
+  it("keeps age and priority as the tie-breakers when nobody waits", () => {
+    const older = run({ wakeReason: "issue_assigned", createdAt: minutesAgo(30) });
+    const newer = run({ wakeReason: "issue_assigned", createdAt: minutesAgo(10) });
+    expect(ids(orderQueuedRunsForDispatch([newer, older], { now, startsSinceRecovery: 0 }))).toEqual([older.id, newer.id]);
+  });
+});
