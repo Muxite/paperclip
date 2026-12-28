@@ -105,6 +105,21 @@ describe("owner asks stay with the owner (AUT-844)", () => {
       expect((await row(id)).assigneeAgentId).toBeNull();
     });
 
+    it("an agent cannot reopen a closed ask for the owner by comment", async () => {
+      const id = await ask({ status: "done" });
+      const res = await request(app(agent())).post(`/api/issues/${id}/comments`).send({ body: "Please look again.", reopen: true });
+      expect(res.status).toBe(409);                    // refused: a closed task with no agent cannot take a follow-up
+      expect((await row(id)).status).toBe("done");
+    });
+
+    it("an agent cannot reopen a closed ask for the owner by PATCH, and the lock says so", async () => {
+      const id = await ask({ status: "done" });
+      const res = await request(app(agent())).patch(`/api/issues/${id}`).send({ status: "todo" });
+      expect(res.status).toBe(409);
+      expect(res.body.error).toContain("ask for the owner");
+      expect((await row(id)).status).toBe("done");
+    });
+
     it("an agent cannot delete an open ask for the owner", async () => {
       const id = await ask();
       const res = await request(app(agent())).delete(`/api/issues/${id}`);

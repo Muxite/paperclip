@@ -37,9 +37,15 @@ export type AskMove = {
   labelIds?: string[];
 };
 
-/** An open ask for the owner: the owner-ask label and the owner as assignee. Recognised by the mark, not by its wording. */
-export function isOwnerAsk(state: Pick<AskState, "status" | "assigneeUserId">, labelRefs: LabelRef[]): boolean {
-  return labelRefs.some((l) => l.name === OWNER_ASK_LABEL) && Boolean(state.assigneeUserId) && OPEN.has(state.status);
+/** An ask for the owner, open or closed: the owner-ask label and the owner as assignee. Recognised by the mark, not by its wording.
+ *  Closed asks count too: an agent may not reopen one the owner closed. */
+export function isOwnerAsk(state: Pick<AskState, "assigneeUserId">, labelRefs: LabelRef[]): boolean {
+  return labelRefs.some((l) => l.name === OWNER_ASK_LABEL) && Boolean(state.assigneeUserId);
+}
+
+/** An ask for the owner that is still open: the only kind a withdraw or reroute may touch. */
+export function isOpenOwnerAsk(state: Pick<AskState, "status" | "assigneeUserId">, labelRefs: LabelRef[]): boolean {
+  return isOwnerAsk(state, labelRefs) && OPEN.has(state.status);
 }
 
 /** Why an agent may not make this move, or null when it may. Only agents are refused; the owner's own writes pass. */
@@ -73,7 +79,7 @@ export function ownerAskReleaseRefusal(
   labelRefs: LabelRef[],
   body: { action: (typeof RELEASE_ACTIONS)[number]; reason: string; toAgentId?: string },
 ): string | null {
-  if (!isOwnerAsk(state, labelRefs)) return `${state.identifier} is not an open ask for the owner.`;
+  if (!isOpenOwnerAsk(state, labelRefs)) return `${state.identifier} is not an open ask for the owner.`;
   if (body.action === "withdraw") {
     if (body.reason.trim().split(/\s+/).length < 6) return "say what you saw that makes the ask unneeded: a run, a file, a setting, with its time";
     return null;
@@ -93,12 +99,12 @@ export async function ownerAskLabels(db: any, issueId: string): Promise<LabelRef
     .where(eq(issueLabels.issueId, issueId));
 }
 
-/** Cheap first test: only an open task with the owner as assignee can be an ask, so labels are read only for those. */
-export function mayBeOwnerAsk(state: Pick<AskState, "status" | "assigneeUserId">): boolean {
-  return Boolean(state.assigneeUserId) && OPEN.has(state.status);
+/** Cheap first test: only a task with the owner as assignee can be an ask, so labels are read only for those. */
+export function mayBeOwnerAsk(state: Pick<AskState, "assigneeUserId">): boolean {
+  return Boolean(state.assigneeUserId);
 }
 
-/** True when the task is an open ask for the owner right now (reads its labels only when it could be one). */
+/** True when the task is an ask for the owner right now, open or closed (reads its labels only when it could be one). */
 export async function isOwnerAskNow(db: any, state: AskState): Promise<boolean> {
   return mayBeOwnerAsk(state) && isOwnerAsk(state, await ownerAskLabels(db, state.id));
 }
