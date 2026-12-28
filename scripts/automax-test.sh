@@ -19,6 +19,10 @@ set -uo pipefail
 # Upstream CI runs with umask 022. Under a desktop umask of 002 the test fixtures' fake sandbox copies (fs.cp)
 # leave group-writable parents, and the restore helper's safety check rightly refuses them (unsafe_restore_lock).
 umask 022
+# The host's run cap belongs to the running service, not to the tests. An agent's own environment can carry
+# AUTOMAX_MAX_LOCAL_RUNS=4 (AUT-515: it made P6-23 AgentRunSlotsFull fail in batch 8). Unset here, so every suite
+# run sees the code's defaults whatever the caller exports.
+unset AUTOMAX_MAX_LOCAL_RUNS AUTOMAX_RESERVED_LOCAL_RUNS
 
 cd "$(git rev-parse --show-toplevel)"
 
