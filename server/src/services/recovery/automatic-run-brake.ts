@@ -87,8 +87,11 @@ export function classifyAutomaticRunOutcome(run: AutomaticRunOutcomeFacts, rules
   if (!run.startedAt || run.status === "cancelled" || !["succeeded", "failed", "timed_out", "interrupted"].includes(run.status)) return "neutral";
   if (run.status === "succeeded" || isPersonOwnedFailureCode(run.errorCode)) return "healthy";
   if (isRestartClassFailureCode(run.errorCode)) return "neutral";
-  // automax patch (AUT-491): "out of credits" means the provider never took the work; count it as before starting.
-  const quotaRefusal = run.status === "failed" && run.errorCode === "adapter_failed" && QUOTA_REFUSAL_TEXT.test(run.error ?? "");
+  // automax patch (AUT-491): a quota refusal with no output and no provider work started means the provider never took
+  // the work; count it as before starting. Narrowed: a run that produced output or recorded provider work is a real
+  // failure even if its error text mentions a usage limit, so it keeps the company-wide brake's normal count.
+  const quotaRefusal = run.status === "failed" && run.errorCode === "adapter_failed" && !run.hasOutput
+    && run.providerWorkStarted !== "true" && QUOTA_REFUSAL_TEXT.test(run.error ?? "");
   const startPhase = quotaRefusal || run.providerWorkStarted === "false" || rules.isTransientSetupCode(run.errorCode)
     || rules.hasNativePreDispatchFailureRecord({ nativePreDispatchFailure: run.nativePreDispatchFailure })
     || (run.runtimeMode === "legacy" && run.executionStage === "preparing");

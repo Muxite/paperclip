@@ -1,18 +1,31 @@
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, notInArray, or, sql } from "drizzle-orm";
 import { heartbeatRuns, type Db } from "@paperclipai/db";
 
 // automax patch (AUT-491): stop restarting a task whose last runs all failed the same way.
 // AUT-409 ran 147 times in a row on "Your workspace is out of credits": the restore path had no cap
 // and the transient retry only capped the rate, so nothing ever stopped it.
+//
+// Rule, newest run first:
+// - Neutral, skipped (neither counted nor breaking): cancelled, queued, running, scheduled_retry.
+//   A cancel is an operator or system action, not a verdict on the work; the others have not finished.
+// - Counted: failed, with the same errorCode and the same error text as the newest counted run.
+// - Breaking (the streak ends before the window fills): succeeded, a failure with a different error or
+//   no error code, and timed_out / interrupted.
+// - The window is the newest SAME_FAILURE_STOP_RUNS counted-or-breaking runs. Five counted runs in a row stop the loop.
+// Reset rule: only a succeeded run or a different error resets the count. There is no time bound: a quiet gap
+// must not let a credit-refused task restart five more times. A blocked task stays blocked; this check
+// only gates automatic restores and transient retries, so a manual wake still runs.
 export const SAME_FAILURE_STOP_RUNS = 5;
+
+export const NEUTRAL_RUN_STATUSES = ["cancelled", "queued", "running", "scheduled_retry"] as const;
 
 export type SameFailureRun = { status: string; errorCode: string | null; error: string | null };
 
-// `runs` is newest first. Returns the repeated failure when the newest SAME_FAILURE_STOP_RUNS runs
-// all failed with one error code and one error text. Any other run in between (a success, a running
-// run, a different error) breaks the streak.
+// `runs` is newest first. Returns the repeated failure when the newest SAME_FAILURE_STOP_RUNS counted runs
+// all failed with one error code and one error text (neutral runs are skipped, see the header).
 export function sameFailureLoop(runs: SameFailureRun[], limit = SAME_FAILURE_STOP_RUNS): { errorCode: string; error: string } | null {
-  const window = runs.slice(0, limit);
+  const neutral = new Set<string>(NEUTRAL_RUN_STATUSES);
+  const window = runs.filter(run => !neutral.has(run.status)).slice(0, limit);
   if (window.length < limit) return null;
   const [newest] = window;
   if (!newest || newest.status !== "failed" || !newest.errorCode) return null;
@@ -24,6 +37,7 @@ export async function sameFailureLoopForIssue(db: Db, companyId: string, issueId
   const rows = await db.select({ status: heartbeatRuns.status, errorCode: heartbeatRuns.errorCode, error: heartbeatRuns.error })
     .from(heartbeatRuns)
     .where(and(eq(heartbeatRuns.companyId, companyId),
+      notInArray(heartbeatRuns.status, [...NEUTRAL_RUN_STATUSES]),
       or(sql`${heartbeatRuns.issueId}::text = ${issueId}`, sql`${heartbeatRuns.contextSnapshot}->>'issueId' = ${issueId}`)))
     .orderBy(desc(heartbeatRuns.createdAt), desc(heartbeatRuns.id))
     .limit(SAME_FAILURE_STOP_RUNS);

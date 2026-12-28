@@ -560,10 +560,20 @@ export async function deliverReconciledExecutions(
         const loop = await sameFailureLoopForIssue(db, action.companyId, task.id);
         if (loop) {
           const at = new Date();
-          await db.update(issues).set({ status: "blocked", updatedAt: at })
-            .where(and(eq(issues.id, task.id), not(eq(issues.status, "blocked"))));
+          const stopped = `Stopped after ${SAME_FAILURE_STOP_RUNS} runs in a row with ${loop.errorCode}: ${loop.error.slice(0, 200)}`;
+          const blockedNow = await db.update(issues).set({ status: "blocked", updatedAt: at })
+            .where(and(eq(issues.id, task.id), not(eq(issues.status, "blocked"))))
+            .returning({ id: issues.id });
+          // automax patch (AUT-491): a silent block is invisible; the activity feed carries the reason.
+          if (blockedNow.length > 0) {
+            await persistActivity(db, {
+              companyId: action.companyId, actorType: "system", actorId: "execution-recovery",
+              action: "issue.updated", entityType: "issue", entityId: task.id, issueId: task.id,
+              details: { status: "blocked", reason: "same_failure_loop", errorCode: loop.errorCode, note: stopped },
+            });
+          }
           await db.update(issueRecoveryActions).set({ status: "resolved", outcome: "blocked", resolvedAt: at, updatedAt: at,
-            nextAction: `Stopped after ${SAME_FAILURE_STOP_RUNS} runs in a row with ${loop.errorCode}: ${loop.error.slice(0, 200)}` })
+            nextAction: stopped })
             .where(eq(issueRecoveryActions.id, action.id));
           continue;
         }
