@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { canonicalExecutionUuid } from "./execution-identity.js";
 import { conversationRecoveryActionPredicate, getConversationOwnershipBlocker } from "./conversation-continuation.js";
 import { isInterruptedNativePreparationCandidate } from "./cancelled-native-startup.js";
-import { persistActivity } from "./activity-log.js";
+import { logActivity, persistActivity } from "./activity-log.js";
 import { appendHeartbeatRunEvent } from "./heartbeat-run-events.js";
 import { foldWaitingRetriesIntoContinuation } from "./fresh-continuation-retry-fold.js";
 import { SAME_FAILURE_STOP_RUNS, sameFailureLoopForIssue } from "./recovery/same-failure-loop.js"; // automax patch (AUT-491)
@@ -565,7 +565,7 @@ export async function deliverReconciledExecutions(
             .where(and(eq(issues.id, task.id), not(eq(issues.status, "blocked"))));
           // automax patch (AUT-491): a silent block is invisible. Logged on every stop, not only when the row changed,
           // so a persistActivity failure after the update is retried on the next pass instead of lost.
-          await persistActivity(db, {
+          await logActivity(db, {
             companyId: action.companyId, actorType: "system", actorId: "execution-recovery",
             action: "issue.updated", entityType: "issue", entityId: task.id, issueId: task.id,
             details: { status: "blocked", reason: "same_failure_loop", errorCode: loop.errorCode, note: stopped },

@@ -1,7 +1,7 @@
 // automax patch (AUT-491): the pure rule (replays AUT-409's shape: 147 failed runs, one error text, one cancelled
-// run in the history), the quota-refusal brake rule, and the DB query path (sameFailureLoopForIssue against
-// embedded Postgres). Not covered here: the restore block in execution-recovery-resolution.ts and
-// transientRetryWithinTaskCap; those are exercised by their own suites.
+// run in the history), the quota-refusal brake rule, and the DB path (sameFailureLoopForIssue and
+// transientRetryWithinTaskCap against embedded Postgres). Not covered here: the restore block in
+// execution-recovery-resolution.ts, which its own suite exercises.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agents, companies, createDb, heartbeatRuns, issues, type Db } from "@paperclipai/db";
@@ -94,6 +94,7 @@ describe("quota refusals count as failed before starting in the brake", () => {
 // Drives the DB query path: sameFailureLoopForIssue reads heartbeat_runs for one issue, skips neutral statuses in
 // SQL, and applies the rule above. Skipped when embedded Postgres is not available.
 const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
+if (!embeddedPostgresSupport.supported) console.warn("same-failure-loop DB-path tests skipped: embedded Postgres unsupported here");
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : describe.skip;
 
 describeEmbeddedPostgres("sameFailureLoopForIssue (DB path)", () => {
