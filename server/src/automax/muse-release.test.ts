@@ -107,19 +107,23 @@ describe("deferred worker close (AUT-515 F2)", () => {
 
 describe("isOwnRunCloseDeferrable (AUT-515 F2)", () => {
   const open = { runId: "run-1" };
-  it("defers the close of the worker acting from its own open run", () => {
-    expect(isOwnRunCloseDeferrable({ type: "agent", runId: "run-1" }, open)).toBe(true);
+  it("defers the close of the assignee acting from its own open run", () => {
+    expect(isOwnRunCloseDeferrable({ type: "agent", agentId: "a1", runId: "run-1" }, open, "a1")).toBe(true);
   });
   it("refuses a close from a person", () => {
-    expect(isOwnRunCloseDeferrable({ type: "board", runId: "run-1" }, open)).toBe(false);
+    expect(isOwnRunCloseDeferrable({ type: "board", agentId: null, runId: "run-1" }, open, "a1")).toBe(false);
   });
-  it("refuses a close from another agent's run", () => {
-    expect(isOwnRunCloseDeferrable({ type: "agent", runId: "run-2" }, open)).toBe(false);
+  it("refuses a close from an agent that is not the assignee, even with the assignee's run id", () => {
+    expect(isOwnRunCloseDeferrable({ type: "agent", agentId: "a2", runId: "run-1" }, open, "a1")).toBe(false);
+  });
+  it("refuses a close from the assignee acting from another run", () => {
+    expect(isOwnRunCloseDeferrable({ type: "agent", agentId: "a1", runId: "run-2" }, open, "a1")).toBe(false);
   });
   it("refuses an agent request with no run id", () => {
-    expect(isOwnRunCloseDeferrable({ type: "agent", runId: null }, open)).toBe(false);
+    expect(isOwnRunCloseDeferrable({ type: "agent", agentId: "a1", runId: null }, open, "a1")).toBe(false);
   });
-  it("refuses when no run is open", () => {
-    expect(isOwnRunCloseDeferrable({ type: "agent", runId: "run-1" }, null)).toBe(false);
+  it("refuses when no run is open or the task has no assignee", () => {
+    expect(isOwnRunCloseDeferrable({ type: "agent", agentId: "a1", runId: "run-1" }, null, "a1")).toBe(false);
+    expect(isOwnRunCloseDeferrable({ type: "agent", agentId: "a1", runId: "run-1" }, open, null)).toBe(false);
   });
 });

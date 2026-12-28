@@ -2,7 +2,7 @@
 // Per-agent maxConcurrentRuns holds each agent, but five agents at 1-2 runs each can still start eight
 // Claude Code / Codex / agy processes together next to a 33 GB local model: the 2026-12-16 OOM. Off unless
 // AUTOMAX_MAX_LOCAL_RUNS is a positive integer. A run held here stays queued and is redriven by the
-// queued-run sweep (or by the next run that finishes for its own agent), exactly like a full agent slot.
+// queued-run sweep, exactly like a full agent slot (AUT-515 F1: an idle agent's long run no longer takes the reserve).
 // Agents that run elsewhere through the automax machine shim (adapterConfig.env.AUTOMAX_MACHINE naming
 // another host) and API-only adapters (http, lite_local, process, paperclip_runner) do not count.
 import { agents, heartbeatRuns } from "@paperclipai/db";

@@ -4,6 +4,7 @@ import type { Db } from "@paperclipai/db";
 import { heartbeatRuns, issues, museRunnerAssignments } from "@paperclipai/db";
 import { conflict, forbidden, HttpError } from "../errors.js";
 import { logActivity } from "../services/activity-log.js";
+import { logger } from "../middleware/logger.js";
 
 export type OperatorActorLike = { type?: string | null; source?: string | null } | null | undefined;
 
@@ -38,12 +39,17 @@ export function sameOperationSet(confirmed: readonly string[], current: readonly
  * AUT-515 F2 (owner answer B on AUT-824): a worker's own close during its run is recorded on that run and applied when
  * the run ends normally. It is never refused silently and never dropped.
  */
-/** Only the worker of the open run, acting from that run, may have its close deferred. Anyone else is refused. */
+/**
+ * Only the assignee agent, acting from its open run, may have its close deferred. Anyone else is refused.
+ * The agent id is the authenticated identity; the run id alone can come from an unverified header (AUT-515 review).
+ */
 export function isOwnRunCloseDeferrable(
-  actor: { type?: string | null; runId?: string | null } | null | undefined,
+  actor: { type?: string | null; agentId?: string | null; runId?: string | null } | null | undefined,
   open: { runId: string } | null,
+  assigneeAgentId: string | null,
 ): boolean {
-  return actor?.type === "agent" && !!open && !!actor.runId && actor.runId === open.runId;
+  return actor?.type === "agent" && !!assigneeAgentId && actor.agentId === assigneeAgentId
+    && !!open && !!actor.runId && actor.runId === open.runId;
 }
 
 export type DeferredMuseClose = {
@@ -82,7 +88,8 @@ export function shouldApplyDeferredMuseClose(
 export async function deferMuseClose(db: Db, runId: string, close: DeferredMuseClose): Promise<boolean> {
   const updated = await db.update(heartbeatRuns)
     .set({ contextSnapshot: sql`jsonb_set(coalesce(${heartbeatRuns.contextSnapshot}, '{}'::jsonb), '{museDeferredClose}', ${JSON.stringify(close)}::jsonb)` })
-    .where(and(eq(heartbeatRuns.id, runId), eq(heartbeatRuns.status, "running")))
+    .where(and(eq(heartbeatRuns.id, runId), eq(heartbeatRuns.status, "running"),
+      sql`coalesce(jsonb_typeof(${heartbeatRuns.contextSnapshot}), 'object') = 'object'`))
     .returning({ id: heartbeatRuns.id });
   return updated.length > 0;
 }
@@ -101,25 +108,32 @@ export async function applyDeferredMuseClose(db: Db, run: { id: string; status: 
     return false;
   }
   const now = new Date();
-  // Conditional on the state the worker left: a concurrent change to the task makes this a no-op.
-  const applied = await db.update(issues).set({
-    status: d.status,
-    updatedAt: now,
-    ...(d.status === "done" ? { completedAt: now } : {}),
-    ...(d.status === "cancelled" ? { cancelledAt: now } : {}),
-  }).where(and(
-    eq(issues.id, d.issueId),
-    eq(issues.status, d.expectedStatus),
-    d.expectedAssigneeAgentId === null ? isNull(issues.assigneeAgentId) : eq(issues.assigneeAgentId, d.expectedAssigneeAgentId),
-  )).returning({ id: issues.id });
-  await clearDeferredMuseClose(db, run.id);
-  if (applied.length === 0) return false;
-  await logActivity(db, {
-    companyId: issue!.companyId, actorType: "system", actorId: "muse-deferred-close", action: "issue.updated",
-    entityType: "issue", entityId: d.issueId, issueId: d.issueId, runId: run.id,
-    details: { status: d.status, reason: "muse_close_deferred_applied", requestedAt: d.requestedAt },
+  // One transaction: the close, the release of the run's execution lock, the deferral's removal and the activity row
+  // either all happen or none does. The close is conditional on the state the worker left.
+  return db.transaction(async tx => {
+    const applied = await tx.update(issues).set({
+      status: d.status,
+      updatedAt: now,
+      checkoutRunId: null,
+      executionRunId: null,
+      executionAgentNameKey: null,
+      executionLockedAt: null,
+      ...(d.status === "done" ? { completedAt: now } : {}),
+      ...(d.status === "cancelled" ? { cancelledAt: now } : {}),
+    }).where(and(
+      eq(issues.id, d.issueId),
+      eq(issues.status, d.expectedStatus),
+      d.expectedAssigneeAgentId === null ? isNull(issues.assigneeAgentId) : eq(issues.assigneeAgentId, d.expectedAssigneeAgentId),
+    )).returning({ id: issues.id });
+    await clearDeferredMuseClose(tx as unknown as Db, run.id);
+    if (applied.length === 0) return false;
+    await logActivity(tx as unknown as Db, {
+      companyId: issue!.companyId, actorType: "system", actorId: "muse-deferred-close", action: "issue.updated",
+      entityType: "issue", entityId: d.issueId, issueId: d.issueId, runId: run.id,
+      details: { status: d.status, reason: "muse_close_deferred_applied", requestedAt: d.requestedAt },
+    });
+    return true;
   });
-  return true;
 }
 
 async function clearDeferredMuseClose(db: Db, runId: string): Promise<void> {
@@ -138,7 +152,12 @@ export async function applyDeferredMuseClosesOnce(db: Db, limit = 50): Promise<n
     .limit(limit);
   let applied = 0;
   for (const run of runs) {
-    if (await applyDeferredMuseClose(db, run)) applied += 1;
+    // One bad row must not stop the others; it is retried on the next sweep.
+    try {
+      if (await applyDeferredMuseClose(db, run)) applied += 1;
+    } catch (err) {
+      logger.warn({ err, runId: run.id }, "deferred Muse task close could not be applied; retried on the next sweep");
+    }
   }
   return applied;
 }
@@ -147,7 +166,7 @@ export async function applyDeferredMuseClosesOnce(db: Db, limit = 50): Promise<n
 export function museCloseRefusal(status: string, open: { runId: string } | null): HttpError | null {
   if (!open || (status !== "done" && status !== "cancelled")) return null;
   return conflict(
-    `Muse run ${open.runId} is still open on this task. Wait for the run to end, then close the task. Closing now cancels the run and locks Muse out of all new work. (A worker closing its own task during its run is queued instead: see muse_close_deferred.)`,
+    `Muse run ${open.runId} is still open on this task. Wait for the run to end, then close the task. Closing now cancels the run and locks Muse out of all new work.`,
     { code: "muse_run_open", runId: open.runId },
   );
 }

@@ -15427,8 +15427,10 @@ export function issueRoutes(
         if (refusal) {
           // AUT-515 F2 (owner answer B on AUT-824): the worker closing its own task during its run is recorded and
           // applied when that run ends normally. Anyone else still gets the refusal.
-          // Only a close on its own: a close that also reassigns would drop the reassignment, so it stays refused.
-          const ownRun = isOwnRunCloseDeferrable(req.actor, openMuse) && !assigneeWillChange;
+          // Only a close on its own, from the assignee: any other field in the same PATCH (a reassignment, a comment, a priority)
+          // would be dropped by the 202, so those stay refused.
+          const ownRun = isOwnRunCloseDeferrable(req.actor, openMuse, existing.assigneeAgentId)
+            && !assigneeWillChange && Object.keys(req.body).every(key => key === "status");
           if (!ownRun) throw refusal;
           const deferred = await deferMuseClose(db, openMuse!.runId, {
             issueId: existing.id,
