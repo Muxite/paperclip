@@ -3,7 +3,7 @@ import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import { heartbeatRuns, issues, museRunnerAssignments } from "@paperclipai/db";
 import { conflict, forbidden, HttpError } from "../errors.js";
-import { logActivity } from "../services/activity-log.js";
+import { logActivity, publishActivity, type ActivityPublication } from "../services/activity-log.js";
 import { logger } from "../middleware/logger.js";
 
 export type OperatorActorLike = { type?: string | null; source?: string | null } | null | undefined;
@@ -37,7 +37,7 @@ export function sameOperationSet(confirmed: readonly string[], current: readonly
 
 /**
  * AUT-515 F2 (owner answer B on AUT-824): a worker's own close during its run is recorded on that run and applied when
- * the run ends normally. It is never refused silently and never dropped.
+ * the run ends normally. A drop is written to the activity feed, never silent.
  */
 /**
  * Only the assignee agent, acting from its open run, may have its close deferred. Anyone else is refused.
@@ -100,18 +100,19 @@ export async function deferMuseClose(db: Db, runId: string, close: DeferredMuseC
  */
 export async function applyDeferredMuseClose(db: Db, run: { id: string; status: string; contextSnapshot: unknown }): Promise<boolean> {
   const d = deferredMuseCloseOf(run.contextSnapshot);
-  if (!d) return false;
-  const [issue] = await db.select({ companyId: issues.companyId, status: issues.status, assigneeAgentId: issues.assigneeAgentId })
-    .from(issues).where(eq(issues.id, d.issueId));
-  if (!shouldApplyDeferredMuseClose(run, issue ?? null)) {
-    await clearDeferredMuseClose(db, run.id);
+  if (!d) {
+    // A malformed deferral is removed, not re-selected by every sweep.
+    if (hasDeferralKey(run.contextSnapshot)) await clearDeferredMuseClose(db, run.id);
     return false;
   }
+  const [issue] = await db.select({ companyId: issues.companyId, status: issues.status, assigneeAgentId: issues.assigneeAgentId })
+    .from(issues).where(eq(issues.id, d.issueId));
+  const shouldApply = shouldApplyDeferredMuseClose(run, issue ?? null);
   const now = new Date();
-  // One transaction: the close, the release of the run's execution lock, the deferral's removal and the activity row
-  // either all happen or none does. The close is conditional on the state the worker left.
-  return db.transaction(async tx => {
-    const applied = await tx.update(issues).set({
+  const publications: ActivityPublication[] = [];
+  const applied = await db.transaction(async tx => {
+    // The close is conditional on the state the worker left: a concurrent change to the task makes it a no-op.
+    const rows = shouldApply ? await tx.update(issues).set({
       status: d.status,
       updatedAt: now,
       checkoutRunId: null,
@@ -124,16 +125,28 @@ export async function applyDeferredMuseClose(db: Db, run: { id: string; status: 
       eq(issues.id, d.issueId),
       eq(issues.status, d.expectedStatus),
       d.expectedAssigneeAgentId === null ? isNull(issues.assigneeAgentId) : eq(issues.assigneeAgentId, d.expectedAssigneeAgentId),
-    )).returning({ id: issues.id });
+    )).returning({ id: issues.id }) : [];
+    const didApply = rows.length > 0;
     await clearDeferredMuseClose(tx as unknown as Db, run.id);
-    if (applied.length === 0) return false;
-    await logActivity(tx as unknown as Db, {
-      companyId: issue!.companyId, actorType: "system", actorId: "muse-deferred-close", action: "issue.updated",
-      entityType: "issue", entityId: d.issueId, issueId: d.issueId, runId: run.id,
-      details: { status: d.status, reason: "muse_close_deferred_applied", requestedAt: d.requestedAt },
-    });
-    return true;
+    // A drop is written to the feed too, so a worker's accepted close never disappears without a trace.
+    if (issue) {
+      await logActivity(tx as unknown as Db, {
+        companyId: issue.companyId, actorType: "system", actorId: "muse-deferred-close", action: "issue.updated",
+        entityType: "issue", entityId: d.issueId, issueId: d.issueId, runId: run.id,
+        details: didApply
+          ? { status: d.status, reason: "muse_close_deferred_applied", requestedAt: d.requestedAt }
+          : { status: issue.status, reason: "muse_close_deferred_dropped", requested: d.status, requestedAt: d.requestedAt,
+              runStatus: run.status, why: run.status !== "succeeded" ? "run_did_not_succeed" : "task_changed" },
+      }, publications);
+    }
+    return didApply;
   });
+  for (const publication of publications) publishActivity(publication);
+  return applied;
+}
+
+function hasDeferralKey(contextSnapshot: unknown): boolean {
+  return !!contextSnapshot && typeof contextSnapshot === "object" && "museDeferredClose" in contextSnapshot;
 }
 
 async function clearDeferredMuseClose(db: Db, runId: string): Promise<void> {
