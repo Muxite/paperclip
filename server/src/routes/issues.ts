@@ -15445,7 +15445,7 @@ export function issueRoutes(
             code: "muse_close_deferred",
             runId: openMuse!.runId,
             requestedStatus: updateFields.status,
-            message: `Close queued: it is applied when Muse run ${openMuse!.runId} ends normally, unless the task changes first.`,
+            message: `Close queued: applied when Muse run ${openMuse!.runId} ends normally. If the run fails or the task changes first, it is dropped and the feed says so.`,
           });
         }
       }

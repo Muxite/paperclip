@@ -1,7 +1,7 @@
 // automax (AUT-515 F2): a Muse worker's own close is recorded on its run and applied when that run ends normally.
 import { expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { agents, heartbeatRuns, issues } from "@paperclipai/db";
+import { activityLog, agents, heartbeatRuns, issues } from "@paperclipai/db";
 import { applyDeferredMuseClose, applyDeferredMuseClosesOnce, deferMuseClose, type DeferredMuseClose } from "./muse-release.js";
 import { describeIssueRecovery, issueRecoveryFixture } from "../__tests__/issue-recovery.test-fixture.js";
 
@@ -63,6 +63,8 @@ describeIssueRecovery("deferred Muse close (AUT-515 F2)", () => {
     expect(await applyDeferredMuseClose(state.db, await runRow(c.runId))).toBe(false);
     expect((await issueRow(c.issueId)).status).toBe("in_progress");
     expect((await runRow(c.runId)).contextSnapshot).not.toHaveProperty("museDeferredClose");
+    const feed = await state.db.select().from(activityLog).where(eq(activityLog.entityId, c.issueId));
+    expect(feed.some(row => (row.details as { reason?: string } | null)?.reason === "muse_close_deferred_dropped")).toBe(true);
   });
 
   it("drops the close when the task changed status in the meantime", async () => {

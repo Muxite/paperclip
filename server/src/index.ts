@@ -1320,6 +1320,15 @@ async function startServerWithDatabaseTeardown(
     drainRunIds?: string[];
   }>) | null = null;
   let heartbeatSchedulerStopped = false;
+  // AUT-515 F2: a worker's close deferred during a Muse run is applied once that run ends, whichever path ended it.
+  // Runs even when the heartbeat scheduler is off, so a deferral is never left behind.
+  const museCloseSweep = setInterval(() => {
+    if (heartbeatSchedulerStopped || !db) return;
+    applyDeferredMuseClosesOnce(db as any).then(applied => {
+      if (applied > 0) logger.info({ applied }, "deferred Muse task closes applied");
+    }).catch((err: unknown) => { logger.warn({ err }, "deferred Muse task close sweep failed"); });
+  }, 30_000);
+  museCloseSweep.unref();
   const heartbeatSchedulerInFlight = new Set<Promise<void>>();
   const trackHeartbeatSchedulerWork = (work: Promise<unknown>) => {
     const finishIdleWork = beginIdleTrackedWork();
@@ -2063,14 +2072,6 @@ async function startServerWithDatabaseTeardown(
     };
 
     const startHeartbeatScheduler = () => {
-      // AUT-515 F2: a worker's close deferred during a Muse run is applied once that run ends, whichever path ended it.
-      const museCloseSweep = setInterval(() => {
-        if (heartbeatSchedulerStopped) return;
-        applyDeferredMuseClosesOnce(db as any).then(applied => {
-          if (applied > 0) logger.info({ applied }, "deferred Muse task closes applied");
-        }).catch((err: unknown) => { logger.warn({ err }, "deferred Muse task close sweep failed"); });
-      }, 30_000);
-      museCloseSweep.unref();
       if (isCloudManagedInstance()) {
         const status = registerRoutineExecutionStatusWork(deliveryWork, routineExecutionStatusService(db as any),
           () => !isIdleTaskDrainActive() && !isWarmStandby() && !heartbeatSchedulerStopped);
