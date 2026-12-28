@@ -1,7 +1,7 @@
 // automax (AUT-770): a person releases a Muse hold left by unfinished operations; closing a task never cancels an open Muse run.
 import { and, eq, gt, inArray, or } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
-import { heartbeatRuns, museRunnerAssignments } from "@paperclipai/db";
+import { heartbeatRuns, issues, museRunnerAssignments } from "@paperclipai/db";
 import { conflict, forbidden, HttpError } from "../errors.js";
 
 export type OperatorActorLike = { type?: string | null; source?: string | null } | null | undefined;
@@ -33,11 +33,82 @@ export function sameOperationSet(confirmed: readonly string[], current: readonly
   return a.length === b.length && a.every((id, i) => id === b[i]);
 }
 
+/**
+ * AUT-515 F2 (owner answer B on AUT-824): a worker's own close during its run is recorded on that run and applied when
+ * the run ends normally. It is never refused silently and never dropped.
+ */
+/** Only the worker of the open run, acting from that run, may have its close deferred. Anyone else is refused. */
+export function isOwnRunCloseDeferrable(
+  actor: { type?: string | null; runId?: string | null } | null | undefined,
+  open: { runId: string } | null,
+): boolean {
+  return actor?.type === "agent" && !!open && !!actor.runId && actor.runId === open.runId;
+}
+
+export type DeferredMuseClose = {
+  issueId: string;
+  status: string;
+  /** The task as the worker left it. If either changed before the run ends, the deferred close is dropped. */
+  expectedStatus: string;
+  expectedAssigneeAgentId: string | null;
+  requestedAt: string;
+};
+
+export function deferredMuseCloseOf(contextSnapshot: unknown): DeferredMuseClose | null {
+  const d = contextSnapshot && typeof contextSnapshot === "object"
+    ? (contextSnapshot as { museDeferredClose?: unknown }).museDeferredClose : undefined;
+  if (!d || typeof d !== "object") return null;
+  const c = d as Partial<DeferredMuseClose>;
+  return typeof c.issueId === "string" && typeof c.status === "string" && typeof c.expectedStatus === "string"
+    && (typeof c.expectedAssigneeAgentId === "string" || c.expectedAssigneeAgentId === null)
+    ? c as DeferredMuseClose : null;
+}
+
+/** Applies a deferred close only when the run ended normally and the task is still the one the worker closed. */
+export function shouldApplyDeferredMuseClose(
+  run: { status: string; contextSnapshot: unknown },
+  issue: { status: string; assigneeAgentId: string | null } | null,
+): boolean {
+  const d = deferredMuseCloseOf(run.contextSnapshot);
+  if (!d || run.status !== "succeeded" || !issue) return false;
+  return issue.status === d.expectedStatus && issue.assigneeAgentId === d.expectedAssigneeAgentId;
+}
+
+export async function deferMuseClose(db: Db, runId: string, close: DeferredMuseClose): Promise<void> {
+  const [row] = await db.select({ contextSnapshot: heartbeatRuns.contextSnapshot })
+    .from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
+  const snapshot = (row?.contextSnapshot && typeof row.contextSnapshot === "object" ? row.contextSnapshot : {}) as Record<string, unknown>;
+  await db.update(heartbeatRuns).set({ contextSnapshot: { ...snapshot, museDeferredClose: close } })
+    .where(eq(heartbeatRuns.id, runId));
+}
+
+/** Called when a run reaches a terminal state. Applies the deferred close if it still holds, then clears the deferral. */
+export async function applyDeferredMuseClose(db: Db, run: { id: string; status: string; contextSnapshot: unknown }): Promise<boolean> {
+  const d = deferredMuseCloseOf(run.contextSnapshot);
+  if (!d) return false;
+  const [issue] = await db.select({ status: issues.status, assigneeAgentId: issues.assigneeAgentId })
+    .from(issues).where(eq(issues.id, d.issueId));
+  const apply = shouldApplyDeferredMuseClose(run, issue ?? null);
+  if (apply) {
+    const now = new Date();
+    await db.update(issues).set({
+      status: d.status,
+      updatedAt: now,
+      ...(d.status === "done" ? { completedAt: now } : {}),
+      ...(d.status === "cancelled" ? { cancelledAt: now } : {}),
+    }).where(eq(issues.id, d.issueId));
+  }
+  const snapshot = { ...(run.contextSnapshot as Record<string, unknown>) };
+  delete snapshot.museDeferredClose;
+  await db.update(heartbeatRuns).set({ contextSnapshot: snapshot }).where(eq(heartbeatRuns.id, run.id));
+  return apply;
+}
+
 /** A close (done or cancelled) would cancel an open Muse run and fence the worker. Refuse it and name the run. */
 export function museCloseRefusal(status: string, open: { runId: string } | null): HttpError | null {
   if (!open || (status !== "done" && status !== "cancelled")) return null;
   return conflict(
-    `Muse run ${open.runId} is still open on this task. Wait for the run to end, then close the task. Closing now cancels the run and locks Muse out of all new work.`,
+    `Muse run ${open.runId} is still open on this task. Wait for the run to end, then close the task. Closing now cancels the run and locks Muse out of all new work. (A worker closing its own task during its run is queued instead: see muse_close_deferred.)`,
     { code: "muse_run_open", runId: open.runId },
   );
 }

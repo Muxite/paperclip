@@ -200,7 +200,7 @@ import {
   type IssueWriteDenialCode,
   type IssueWriteDenialContext,
 } from "@paperclipai/shared";
-import { museCloseRefusal, openMuseRunForAgent } from "../automax/muse-release.js";
+import { deferMuseClose, isOwnRunCloseDeferrable, museCloseRefusal, openMuseRunForAgent } from "../automax/muse-release.js";
 import { trackAgentTaskCompleted } from "@paperclipai/shared/telemetry";
 import { getTelemetryClient } from "../telemetry.js";
 import { resolveTelemetryPerson, withTelemetryActor } from "../telemetry-company-scope.js";
@@ -15424,7 +15424,25 @@ export function issueRoutes(
       ) {
         const openMuse = await openMuseRunForAgent(db, existing.companyId, existing.assigneeAgentId, existing.id);
         const refusal = museCloseRefusal(updateFields.status, openMuse);
-        if (refusal) throw refusal;
+        if (refusal) {
+          // AUT-515 F2 (owner answer B on AUT-824): the worker closing its own task during its run is recorded and
+          // applied when that run ends normally. Anyone else still gets the refusal.
+          const ownRun = isOwnRunCloseDeferrable(req.actor, openMuse);
+          if (!ownRun) throw refusal;
+          await deferMuseClose(db, openMuse!.runId, {
+            issueId: existing.id,
+            status: updateFields.status as string,
+            expectedStatus: existing.status,
+            expectedAssigneeAgentId: existing.assigneeAgentId,
+            requestedAt: new Date().toISOString(),
+          });
+          return res.status(202).json({
+            code: "muse_close_deferred",
+            runId: openMuse!.runId,
+            requestedStatus: updateFields.status,
+            message: `Close queued: it is applied when Muse run ${openMuse!.runId} ends normally, unless the task changes first.`,
+          });
+        }
       }
 
       // Only this request may finish a mutation that intentionally stops its

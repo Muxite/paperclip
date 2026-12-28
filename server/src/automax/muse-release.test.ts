@@ -1,6 +1,9 @@
 // automax (AUT-770): who may release a Muse hold, what the person confirms, and when a task close is refused.
 import { describe, expect, it } from "vitest";
-import { assertSignedInBrowserOperator, describeUnfinishedOperation, museCloseRefusal, sameOperationSet } from "./muse-release.js";
+import {
+  assertSignedInBrowserOperator, deferredMuseCloseOf, describeUnfinishedOperation, museCloseRefusal, sameOperationSet,
+  isOwnRunCloseDeferrable, shouldApplyDeferredMuseClose,
+} from "./muse-release.js";
 
 describe("assertSignedInBrowserOperator", () => {
   it("lets a person signed in through the browser release a hold", () => {
@@ -65,5 +68,58 @@ describe("museCloseRefusal", () => {
   it("does not block a status that does not close the task", () => {
     expect(museCloseRefusal("in_progress", open)).toBeNull();
     expect(museCloseRefusal("in_review", open)).toBeNull();
+  });
+});
+
+// AUT-515 F2 (owner answer B on AUT-824): a worker closing its own task during its run is applied when the run ends normally.
+describe("deferred worker close (AUT-515 F2)", () => {
+  const deferral = {
+    museDeferredClose: { issueId: "i1", status: "done", expectedStatus: "in_progress", expectedAssigneeAgentId: "a1", requestedAt: "t" },
+  };
+  const task = { status: "in_progress", assigneeAgentId: "a1" };
+
+  it("applies the close when the run ended normally and the task is unchanged", () => {
+    expect(shouldApplyDeferredMuseClose({ status: "succeeded", contextSnapshot: deferral }, task)).toBe(true);
+  });
+  it("drops the close when the run failed", () => {
+    expect(shouldApplyDeferredMuseClose({ status: "failed", contextSnapshot: deferral }, task)).toBe(false);
+  });
+  it("drops the close when the run was cancelled", () => {
+    expect(shouldApplyDeferredMuseClose({ status: "cancelled", contextSnapshot: deferral }, task)).toBe(false);
+  });
+  it("drops the close when the task status changed in the meantime", () => {
+    expect(shouldApplyDeferredMuseClose({ status: "succeeded", contextSnapshot: deferral }, { ...task, status: "in_review" })).toBe(false);
+  });
+  it("drops the close when the task was reassigned in the meantime", () => {
+    expect(shouldApplyDeferredMuseClose({ status: "succeeded", contextSnapshot: deferral }, { ...task, assigneeAgentId: "a2" })).toBe(false);
+  });
+  it("drops the close when the task is gone", () => {
+    expect(shouldApplyDeferredMuseClose({ status: "succeeded", contextSnapshot: deferral }, null)).toBe(false);
+  });
+  it("does nothing when no close was deferred", () => {
+    expect(shouldApplyDeferredMuseClose({ status: "succeeded", contextSnapshot: {} }, task)).toBe(false);
+  });
+  it("ignores a malformed deferral", () => {
+    expect(deferredMuseCloseOf({ museDeferredClose: { issueId: 5 } })).toBeNull();
+    expect(deferredMuseCloseOf(null)).toBeNull();
+  });
+});
+
+describe("isOwnRunCloseDeferrable (AUT-515 F2)", () => {
+  const open = { runId: "run-1" };
+  it("defers the close of the worker acting from its own open run", () => {
+    expect(isOwnRunCloseDeferrable({ type: "agent", runId: "run-1" }, open)).toBe(true);
+  });
+  it("refuses a close from a person", () => {
+    expect(isOwnRunCloseDeferrable({ type: "board", runId: "run-1" }, open)).toBe(false);
+  });
+  it("refuses a close from another agent's run", () => {
+    expect(isOwnRunCloseDeferrable({ type: "agent", runId: "run-2" }, open)).toBe(false);
+  });
+  it("refuses an agent request with no run id", () => {
+    expect(isOwnRunCloseDeferrable({ type: "agent", runId: null }, open)).toBe(false);
+  });
+  it("refuses when no run is open", () => {
+    expect(isOwnRunCloseDeferrable({ type: "agent", runId: "run-1" }, null)).toBe(false);
   });
 });

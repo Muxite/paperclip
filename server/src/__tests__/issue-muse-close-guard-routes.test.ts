@@ -175,17 +175,22 @@ function stubDb() {
     orderBy: () => Promise.resolve(rows),
     for: () => Promise.resolve(rows),
   });
-  const select = (selection: Record<string, unknown> = {}) => ({
+  // openMuseRunForAgent reads open runs from muse_runner_assignments (joined to heartbeat_runs), keyed by runId.
+  const select = (_selection: Record<string, unknown> = {}) => ({
     from: (table: unknown) => {
       const name = getTableName(table as never);
-      const museLookup = name === "muse_runner_assignments"
-        || (name === "heartbeat_runs" && Object.keys(selection).join() === "id");
-      return { where: () => rowsResult(museLookup ? openRows.rows : []) };
+      const rows = name === "muse_runner_assignments"
+        ? openRows.rows.map(r => ({ runId: r.runId ?? r.id, contextSnapshot: {} }))
+        : [];
+      const query = { where: () => rowsResult(rows) };
+      return { ...query, innerJoin: () => query };
     },
   });
+  const update = () => ({ set: () => ({ where: async () => undefined }) });
   return {
     select,
-    transaction: async (effect: (tx: unknown) => unknown) => effect({ select, insert: () => ({ values: async () => undefined }) }),
+    update,
+    transaction: async (effect: (tx: unknown) => unknown) => effect({ select, update, insert: () => ({ values: async () => undefined }) }),
   };
 }
 
@@ -198,18 +203,18 @@ describe("issue PATCH refuses to close a task while its Muse run is open (AUT-77
     return { issueRoutes, errorHandler };
   });
 
-  function createApp() {
+  function createApp(actor: Record<string, unknown> = {
+    type: "board",
+    userId: "local-board",
+    companyIds: ["company-1"],
+    source: "session",
+    isInstanceAdmin: false,
+  }) {
     const { issueRoutes, errorHandler } = routeModules.value;
     const app = express();
     app.use(express.json());
     app.use((req, _res, next) => {
-      (req as any).actor = {
-        type: "board",
-        userId: "local-board",
-        companyIds: ["company-1"],
-        source: "session",
-        isInstanceAdmin: false,
-      };
+      (req as any).actor = actor;
       next();
     });
     app.use("/api", issueRoutes(stubDb() as any, {} as any));

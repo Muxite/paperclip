@@ -108,6 +108,7 @@ import {
   workspaceOperations,
 } from "@paperclipai/db";
 import { logger } from "../../middleware/logger.js";
+import { applyDeferredMuseClose, deferredMuseCloseOf } from "../../automax/muse-release.js";
 import { publishLiveEvent } from "../live-events.js";
 import {
   appendHeartbeatRunEvent,
@@ -1208,6 +1209,12 @@ export function createHeartbeatLifecycle(db: Db, dependencies: HeartbeatLifecycl
       });
       publishRunLifecyclePluginEvent(updated);
       emitTerminalAgentTaskRun(updated, previousStatus?.status ?? null);
+      // AUT-515 F2: a worker's close deferred during this run is applied now if the run ended normally.
+      if (isHeartbeatRunTerminalStatus(status) && deferredMuseCloseOf(updated.contextSnapshot)) {
+        await applyDeferredMuseClose(db, updated).catch((err: unknown) => {
+          logger.warn({ err, runId }, "deferred Muse task close failed to apply");
+        });
+      }
     }
 
     return updated;
@@ -1372,6 +1379,12 @@ export function createHeartbeatLifecycle(db: Db, dependencies: HeartbeatLifecycl
       });
       publishRunLifecyclePluginEvent(updated);
       emitTerminalAgentTaskRun(updated, previousStatus?.status ?? null, failureReport);
+      // AUT-515 F2: a worker's close deferred during this run is applied now if the run ended normally.
+      if (isHeartbeatRunTerminalStatus(status) && deferredMuseCloseOf(updated.contextSnapshot)) {
+        await applyDeferredMuseClose(db, updated).catch((err: unknown) => {
+          logger.warn({ err, runId }, "deferred Muse task close failed to apply");
+        });
+      }
       return { run: updated, updated: true as const };
     }
 
