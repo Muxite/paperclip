@@ -169,6 +169,7 @@ import {
   NATIVE_STATUS_COMMITTER_ACTOR_ID,
 } from "../issue-rewake-throttle.js";
 import { logActivity, publishActivity, type ActivityPublication } from "../activity-log.js";
+import { noteExternalAdmissionHeld } from "../../automax/admission-held.js";
 import {
   ISSUE_BLOCKERS_RESOLVED_WAKE_REASON,
   isDependencyResolvedWakePayload,
@@ -2689,6 +2690,8 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
             { err, runId: queuedRun.id, agentId: queuedRun.agentId, companyId: queuedRun.companyId },
             "queued heartbeat run claim was rejected; leaving it queued for the next recovery pass",
           );
+          await noteExternalAdmissionHeld(db, queuedRun, err).catch(noteErr =>
+            logger.warn({ err: noteErr, runId: queuedRun.id }, "could not record the external admission hold on the task"));
           noteDeclinedAgedClaim(candidate, err.message);
           backOffClaim(candidate, dispatcher.personRun(candidate), taskStamp);
           continue;

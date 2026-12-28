@@ -8,7 +8,7 @@ export const museBinding: MuseBinding = {
   lastReceiverContactAt: "2026-10-13T14:00:00Z", lastWorkerActivityAt: "2026-10-13T13:59:40Z", lastVerifiedReplyAt: null,
   credentialState: "active", refreshExpiresAt: "2026-11-12T14:00:00Z",
   receiverContactTrust: "public_untrusted", contactPersistenceLagMs: 30000, clientVersion: MUSE_CLIENT_VERSION, qualification: null,
-  liveAssignments: 0, uncertainOperations: 0, pendingInputs: 0,
+  liveAssignments: 0, uncertainOperations: 0, unfinishedOperations: [], pendingInputs: 0,
   cleanup: { authenticatedAfterRevocation: false, pending: false, detectorRemovalRequested: false, detectorRemoved: false, workerQuiescenceReported: false, expiresAt: null },
   stop: { status: "none", nativeEffectsUnknown: false, boundary: null, bindingRevision: null },
 };
@@ -35,7 +35,7 @@ export const museStopBoundary: MuseStopBoundary = {
   turnId: "turn-muse-example", assignmentRevision: 3, stopNonce: "44444444-4444-4444-8444-444444444444", operationBoundary: "task-document-save",
 };
 export const stoppedMuseConnection: MuseConnection = { ...museConnection, enabled: false, agentStatus: "paused", agentLifecycleState: "paused",
-  binding: { ...museBinding, status: "revoked", credentialState: "revoked", refreshExpiresAt: null, liveAssignments: 0, uncertainOperations: 1, pendingInputs: 1,
+  binding: { ...museBinding, status: "revoked", credentialState: "revoked", refreshExpiresAt: null, liveAssignments: 0, uncertainOperations: 1, unfinishedOperations: [{ id: "00000000-0000-4000-8000-000000000001", assignmentId: "00000000-0000-4000-8000-000000000002", name: "read_current_wake_comments", kind: "read", status: "pending", createdAt: "2026-12-28T05:49:08.000Z" }], pendingInputs: 1,
     cleanup: { authenticatedAfterRevocation: false, pending: true, detectorRemovalRequested: false, detectorRemoved: false, workerQuiescenceReported: false, expiresAt: null },
     stop: { status: "cannot_confirm", nativeEffectsUnknown: true, boundary: museStopBoundary, bindingRevision: museBinding.revision } } };
 

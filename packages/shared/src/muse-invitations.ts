@@ -15,7 +15,16 @@ export interface MuseBinding {
   liveAssignments: number; uncertainOperations: number; pendingInputs: number;
   cleanup: { detectorEvidence?: MuseDetectorCleanupEvidence | null; attestationEligible?: boolean; hookScript?: string; authenticatedAfterRevocation?: boolean; pending: boolean; detectorRemovalRequested?: boolean; detectorRemoved: boolean; workerQuiescenceReported: boolean; expiresAt: string | null };
   stop: { status: "none" | "cannot_confirm" | "worker_reported" | "operator_attested"; nativeEffectsUnknown: boolean; boundary: MuseStopBoundary | null; bindingRevision: number | null };
+  /** Operations still unfinished for this agent, listed so a person can confirm each one before releasing the hold (AUT-770). */
+  unfinishedOperations: MuseUnfinishedOperation[];
 }
+export interface MuseUnfinishedOperation { id: string; assignmentId: string; name: string; kind: "read" | "write" | "unknown"; status: string; createdAt: string }
+/** Signed-in person releases the hold after confirming the exact listed operations (AUT-770). */
+export const museReleaseUnfinishedSchema = z.object({
+  operationIds: z.array(z.uuid()).max(200), expectedRevision: z.number().int().positive(), workerStopped: z.literal(true),
+}).strict();
+export type MuseReleaseUnfinishedInput = z.infer<typeof museReleaseUnfinishedSchema>;
+
 export interface MuseInvitation { agent: { id: string; name: string; status: string }; approvalId: string | null; binding: MuseBinding | null }
 export interface MuseConnection {
   enabled: boolean; publicOrigin: string | null; agentStatus: string; agentLifecycleState: AgentLifecycleState;

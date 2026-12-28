@@ -329,3 +329,19 @@ it("requires the actual detector listing time and reconfirms every observation e
     sha256: "e".repeat(64), observedAt: "2026-10-15T13:00:00.000Z",
   } }));
 });
+it("AUT-770: releases the hold only after the person confirms the listed operations, against the current revision", async () => {
+  const onRelease = vi.fn();
+  const operations = stoppedMuseConnection.binding!.unfinishedOperations;
+  expect(operations.map(op => op.name)).toEqual(["read_current_wake_comments"]);
+  await act(async () => root.render(<MuseConnectionDetails connection={stoppedMuseConnection} {...handlers} onRelease={onRelease} />));
+  expect(container.querySelector('[aria-label="Unfinished Muse operations"]')!.textContent).toContain("read_current_wake_comments");
+  expect(button("Release hold").disabled).toBe(true);
+  await act(async () => container.querySelector<HTMLInputElement>('section[aria-label="Release unfinished Muse operations"] input[type="checkbox"]')!.click());
+  await act(async () => button("Release hold").click());
+  expect(onRelease).toHaveBeenCalledWith({ operationIds: operations.map(op => op.id), expectedRevision: stoppedMuseConnection.binding!.revision, workerStopped: true });
+  expect(handlers.onAttest).not.toHaveBeenCalled();
+});
+it("does not offer a release to a connection with no unfinished operations and no unknown effects", async () => {
+  await act(async () => root.render(<MuseConnectionDetails connection={museConnection} {...handlers} onRelease={vi.fn()} />));
+  expect(container.querySelector('section[aria-label="Release unfinished Muse operations"]')).toBeNull();
+});

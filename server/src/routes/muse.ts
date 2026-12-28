@@ -1,7 +1,7 @@
 import express, { Router, type Request } from "express";
 import { z } from "zod";
 import type { Db } from "@paperclipai/db";
-import { MUSE_PUBLIC_ROUTES, MUSE_MAX_BODY_BYTES, MUSE_OAUTH_SCOPES, MUSE_RESOURCE_PATH, musePairSchema, museRefreshSchema, museCommandSchema, museQuerySchema, museCleanupSchema, museDetectorCleanupSchema, museStopBoundarySchema, museDetectorCleanupAttestationSchema } from "@paperclipai/shared";
+import { MUSE_PUBLIC_ROUTES, MUSE_MAX_BODY_BYTES, MUSE_OAUTH_SCOPES, MUSE_RESOURCE_PATH, musePairSchema, museRefreshSchema, museCommandSchema, museQuerySchema, museCleanupSchema, museDetectorCleanupSchema, museStopBoundarySchema, museDetectorCleanupAttestationSchema, museReleaseUnfinishedSchema } from "@paperclipai/shared";
 import { museExternalAgents } from "../modules/external-agents/index.js";
 import { museIdentity } from "../services/muse-identity.js";
 import { museOAuth } from "../services/muse-oauth.js";
@@ -13,6 +13,7 @@ import { agentService } from "../services/agents.js";
 import { canConfigureAgentConnection } from "../modules/agent-lifecycle/index.js";
 import { authorizationService } from "../services/authorization.js";
 import { assertBoard, assertCompanyAccess } from "./authz.js";
+import { assertSignedInBrowserOperator } from "../automax/muse-release.js";
 import { HttpError, badRequest, forbidden, notFound, unauthorized, payloadTooLarge } from "../errors.js";
 function bearer(req:Request) {const header=req.get("authorization")??"";if(!/^Bearer [A-Za-z0-9_-]{20,200}$/.test(header))throw unauthorized("A Muse bearer credential is required.");return header.slice(7);}
 /** Exact manifest is registered here and consumed by Cloud. No adjacent namespace has machine authority. */
@@ -102,5 +103,7 @@ export function museBoardRoutes(db:Db,publicOrigin?:string) {
   router.post(path+"/revoke",async(req,res)=>{const s=await scope(req,true);await broker.revoke(s.companyId,s.agentId!,s.operatorId,identitySchema.parse(req.body));res.status(204).end();});
   router.post(path+"/attest-detector-cleanup",async(req,res)=>{const s=await scope(req,true);res.set("Cache-Control","no-store").json(await broker.attestDetectorCleanup(s.companyId,s.agentId!,s.operatorId,museDetectorCleanupAttestationSchema.parse(req.body),req.actor));});
   router.post(path+"/attest-stop",async(req,res)=>{const s=await scope(req,true),input=z.object({boundary:museStopBoundarySchema,expectedRevision:z.number().int().positive(),workerStopped:z.literal(true)}).strict().parse(req.body);res.json(await broker.attestStop(s.companyId,s.agentId!,s.operatorId,input));});
+  /** AUT-770: only a person signed in through the browser; keys, local scripts and agents are refused before anything else runs. */
+  router.post(path+"/release-unfinished",async(req,res)=>{assertSignedInBrowserOperator(req.actor);const s=await scope(req,true),input=museReleaseUnfinishedSchema.parse(req.body);res.set("Cache-Control","no-store").json(await broker.releaseUnfinished(s.companyId,s.agentId!,s.operatorId,input));});
   return router;
 }

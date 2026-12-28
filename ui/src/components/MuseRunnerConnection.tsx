@@ -3,7 +3,7 @@ import { Bot } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { museDetectorCleanupAttestationSchema } from "@paperclipai/shared";
-import type { MuseConnection, MusePairing, MuseAttestStopInput, MuseDetectorCleanupAttestationInput } from "@paperclipai/shared";
+import type { MuseConnection, MusePairing, MuseAttestStopInput, MuseDetectorCleanupAttestationInput, MuseReleaseUnfinishedInput } from "@paperclipai/shared";
 import { agentsApi } from "@/api/agents";
 import { useMuseConnection, useMuseConnectionState } from "@/hooks/useMuseConnection";
 import { queryKeys } from "@/lib/queryKeys";
@@ -26,13 +26,15 @@ export interface MuseConnectionDetailsProps {
   onRefresh: () => void;
   onAttest: (input: MuseAttestStopInput) => void;
   onAttestDetectorCleanup?: (input: MuseDetectorCleanupAttestationInput) => void;
+  onRelease?: (input: MuseReleaseUnfinishedInput) => void;
 }
 
 /** The settings view uses the same connection evidence as the invitation. */
-export function MuseConnectionDetails({ connection, pairing, busy, error, offline = false, onTest, onRepair, onPause, onDisconnect, onRefresh, onAttest, onAttestDetectorCleanup }: MuseConnectionDetailsProps) {
+export function MuseConnectionDetails({ connection, pairing, busy, error, offline = false, onTest, onRepair, onPause, onDisconnect, onRefresh, onAttest, onAttestDetectorCleanup, onRelease }: MuseConnectionDetailsProps) {
   const b = connection.binding;
   const [attestation, setAttestation] = useState<MuseAttestStopInput | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [releaseConfirmed, setReleaseConfirmed] = useState(false);
   const [detectorSnapshot, setDetectorSnapshot] = useState<Omit<MuseDetectorCleanupAttestationInput, "observation" | "detectorRemoved"> | null>(null);
   const [detectorHookId, setDetectorHookId] = useState("");
   const [observationDigest, setObservationDigest] = useState("");
@@ -95,6 +97,18 @@ export function MuseConnectionDetails({ connection, pairing, busy, error, offlin
         }}>Attest this worker stopped</Button>}
       </div>}
     </>}
+    {b && onRelease && (b.unfinishedOperations.length > 0 || b.stop.nativeEffectsUnknown) && <section aria-label="Release unfinished Muse operations" className="space-y-3 rounded-md border border-border p-3 text-sm">
+      <p className="font-medium">Unfinished Muse operations hold this worker</p>
+      <p className="text-muted-foreground">Replacement work stays blocked until you release these. Release only after you have checked in Muse that the worker stopped and that each operation finished or did nothing you did not intend. Read operations are low risk; write operations may have changed something outside Paperclip.</p>
+      {b.unfinishedOperations.length === 0
+        ? <p className="text-muted-foreground">Paperclip lists no unfinished operations, but the hold still records unknown native effects.</p>
+        : <ul aria-label="Unfinished Muse operations" className="space-y-1">{b.unfinishedOperations.map(op => <li key={op.id} className="flex flex-wrap justify-between gap-2"><span className="font-mono">{op.name}</span><span className="text-muted-foreground">{op.kind} · {op.status} · {timestamp(op.createdAt)}</span></li>)}</ul>}
+      <label className="flex items-start gap-2"><input type="checkbox" checked={releaseConfirmed} onChange={event => setReleaseConfirmed(event.target.checked)} className="mt-1 accent-primary" /><span>I confirm the Muse worker stopped and each listed operation is finished or had no effect I did not intend. Paperclip records who released them.</span></label>
+      <div className="flex items-center justify-end"><Button type="button" disabled={!releaseConfirmed || busy} onClick={() => {
+        onRelease({ operationIds: b.unfinishedOperations.map(op => op.id), expectedRevision: b.revision, workerStopped: true });
+        setReleaseConfirmed(false);
+      }}>Release hold</Button></div>
+    </section>}
     {detectorSnapshot && <section aria-label="Record exact Muse detector removal" className="space-y-3 rounded-md border border-border p-3">
       <p className="text-sm font-medium">Record an observation of this exact detector</p>
       <p className="break-all font-mono text-xs">{detectorSnapshot.hookScript}</p>
@@ -149,5 +163,5 @@ export function MuseRunnerConnection({ companyId, agentId }: { companyId?: strin
     busy={muse.pair.isPending || muse.verify.isPending || muse.revoke.isPending || muse.attest.isPending || muse.attestDetector.isPending || pause.isPending}
     error={error ? describeError(error).body : undefined} onTest={() => { if (muse.binding) muse.verify.mutate(muse.binding); }} onRepair={muse.repair}
     onPause={() => pause.mutate()} onDisconnect={() => { if (muse.binding) muse.revoke.mutate(muse.binding); }}
-    onRefresh={() => { void muse.state.refetch(); }} onAttest={input => muse.attest.mutate(input)} onAttestDetectorCleanup={input => muse.attestDetector.mutate(input)} />;
+    onRefresh={() => { void muse.state.refetch(); }} onAttest={input => muse.attest.mutate(input)} onRelease={input => muse.release.mutate(input)} onAttestDetectorCleanup={input => muse.attestDetector.mutate(input)} />;
 }

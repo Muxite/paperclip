@@ -28,6 +28,8 @@ import { createNativeExternalBroker } from "./native-broker.js";
 import { consumeMuseHistoryReceipt } from "../../services/muse-assignment-follow-up.js";
 import type { heartbeatService } from "../../services/heartbeat.js";
 import { buildMuseSetupInstruction, musePublicOrigin } from "../../services/muse-setup.js";
+import { describeUnfinishedOperation, sameOperationSet } from "../../automax/muse-release.js";
+import type { MuseReleaseUnfinishedInput, MuseUnfinishedOperation } from "@paperclipai/shared";
 
 type Heartbeat = Pick<ReturnType<typeof heartbeatService>,"wakeup"|"cancelRun">;
 type Execution = {binding:{companyId:string;agentId:string;runId:string};provider:{binding:MuseBindingSnapshot}};
@@ -194,7 +196,7 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
       const [b]=await db.select().from(bindings).where(and(eq(bindings.companyId,companyId),eq(bindings.agentId,agentId))).orderBy(desc(bindings.generation)).limit(1);
       if(!b)return null;
       const live=await db.select({id:assignments.id}).from(assignments).where(and(eq(assignments.companyId,companyId),eq(assignments.agentId,agentId),inArray(assignments.status,["offered","claimed","accepted"])));
-      const unknown=await db.select({id:operations.id}).from(operations).innerJoin(assignments,eq(assignments.id,operations.assignmentId)).where(and(eq(assignments.companyId,companyId),eq(assignments.agentId,agentId),inArray(operations.status,["unknown","dispatched","pending"])));
+      const unknown=await db.select({id:operations.id,assignmentId:operations.assignmentId,command:operations.command,status:operations.status,createdAt:operations.createdAt}).from(operations).innerJoin(assignments,eq(assignments.id,operations.assignmentId)).where(and(eq(assignments.companyId,companyId),eq(assignments.agentId,agentId),inArray(operations.status,["unknown","dispatched","pending"])));
       // Fenced/settled answers remain audit history and cannot be consumed by
       // their former worker. Independent stop/effect holds still block work.
       const pending=await db.select({id:inputs.id}).from(inputs).innerJoin(assignments,eq(assignments.id,inputs.assignmentId)).where(and(eq(assignments.companyId,companyId),eq(assignments.agentId,agentId),inArray(assignments.status,["offered","claimed","accepted"]),isNull(inputs.consumedAt)));
@@ -205,7 +207,7 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
       return {id:b.id,generation:b.generation,revision:b.revision,status:b.status,paired:!!b.pairedAt,receiverDetected:!!b.receiverContactAt,backgroundReplyVerified:!!b.verifiedReplyAt,
         pairingExpiresAt:iso(b.ticketExpiresAt),challengeExpiresAt:iso(b.challengeExpiresAt),lastReceiverContactAt:iso(b.receiverContactAt),lastWorkerActivityAt:iso(b.workerActivityAt),lastVerifiedReplyAt:iso(b.verifiedReplyAt),credentialState:credential.state,refreshExpiresAt:credential.refreshExpiresAt,receiverContactTrust:"public_untrusted",contactPersistenceLagMs:30000,clientVersion:b.clientVersion,
         qualification:b.qualificationId&&b.qualificationExpiresAt?{id:b.qualificationId,expiresAt:b.qualificationExpiresAt.toISOString()}:null,
-        liveAssignments:live.length,uncertainOperations:unknown.length,pendingInputs:pending.length,
+        liveAssignments:live.length,uncertainOperations:unknown.length,pendingInputs:pending.length,unfinishedOperations:unknown.map((o):MuseUnfinishedOperation=>({id:o.id,assignmentId:o.assignmentId,status:o.status,createdAt:o.createdAt.toISOString(),...describeUnfinishedOperation(o.command)})),
         cleanup:{detectorEvidence:cleanupEvidence,attestationEligible:detectorAttestationEligible(b)&&(!cleanupEvidence||staleWorkerDetectorEvidence(b,cleanupEvidence)),hookScript:detectorHook(b),authenticatedAfterRevocation:!b.grantId,detectorRemovalRequested:!!b.detectorRemovalRequestedAt,pending:!!b.cleanupExpiresAt&&b.cleanupExpiresAt>new Date()&&(!b.detectorRemovedAt||!!stop),detectorRemoved:!!b.detectorRemovedAt,workerQuiescenceReported:!!stop?.workerReportedAt,expiresAt:b.grantId?null:iso(b.cleanupExpiresAt)},
         stop:{status:!stop?.stopBoundary?"none":stop.operatorAttestedAt?"operator_attested":stop.workerReportedAt?"worker_reported":"cannot_confirm",nativeEffectsUnknown:!!stop?.nativeEffectsUnknown,boundary:stop?.stopBoundary??null,bindingRevision:stopBinding?.revision??null}};
     },
@@ -250,6 +252,24 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
         return b?revokeBinding(tx,b,"muse-oauth","oauth_grant","system"):[];
       }));
       await Promise.all(runs.map(async runId=>{await nativeBroker.revokeRun(runId);await(await heartbeat()).cancelRun(runId,"Muse OAuth authority revoked");}));
+    },
+    /** AUT-770: a signed-in person confirms the exact unfinished operations and that the worker stopped; the hold is released. Route-gated to browser sessions. */
+    async releaseUnfinished(companyId:string,agentId:string,operatorId:string,input:MuseReleaseUnfinishedInput) {
+      return db.transaction(tx=>withExternalAdmissionGuard(tx,companyId,agentId,async()=>{
+        const [b]=await tx.select().from(bindings).where(and(eq(bindings.companyId,companyId),eq(bindings.agentId,agentId))).orderBy(desc(bindings.generation)).limit(1).for("update");
+        if(!b||b.revision!==input.expectedRevision)throw conflict("Muse connection changed. Refresh before releasing.");
+        const [live]=await tx.select({id:assignments.id}).from(assignments).where(and(eq(assignments.companyId,companyId),eq(assignments.agentId,agentId),inArray(assignments.status,["offered","claimed","accepted"]))).limit(1);
+        if(live)throw conflict("A Muse assignment is still live for this worker. Wait for it to end before releasing.",{code:"muse_assignment_live"});
+        const unfinished=await tx.select({id:operations.id,assignmentId:operations.assignmentId,command:operations.command,status:operations.status,createdAt:operations.createdAt}).from(operations).innerJoin(assignments,eq(assignments.id,operations.assignmentId)).where(and(eq(assignments.companyId,companyId),eq(assignments.agentId,agentId),inArray(operations.status,["unknown","dispatched","pending"]))).for("update");
+        const current=unfinished.map(o=>o.id);
+        if(!sameOperationSet(input.operationIds,current))throw conflict("The unfinished operations changed since you read them. Refresh and confirm the current list.",{code:"muse_unfinished_operations_changed",operationIds:current});
+        const at=new Date();
+        for(const o of unfinished)await tx.update(operations).set({status:"operator_released",outcome:{status:"operator_released",releasedBy:operatorId,releasedAt:at.toISOString(),previousStatus:o.status},updatedAt:at}).where(eq(operations.id,o.id));
+        const released=await tx.update(holds).set({workerUnknown:false,nativeEffectsUnknown:false,operatorAttestedAt:at,releasedAt:at,updatedAt:at}).where(and(eq(holds.companyId,companyId),eq(holds.agentId,agentId),eq(holds.provider,"muse"),isNull(holds.releasedAt))).returning({id:holds.id});
+        await tx.update(bindings).set({revision:b.revision+1,updatedAt:at}).where(eq(bindings.id,b.id));
+        await logActivity(tx as unknown as Db,{companyId,actorType:"user",actorId:operatorId,action:"muse.unfinished_operations_released",entityType:"agent",entityId:agentId,details:{bindingId:b.id,releasedHoldIds:released.map(r=>r.id),source:"session",operations:unfinished.map(o=>({id:o.id,assignmentId:o.assignmentId,previousStatus:o.status,createdAt:o.createdAt.toISOString(),...describeUnfinishedOperation(o.command)}))}});
+        return {status:"released" as const,operationCount:unfinished.length,holdCount:released.length};
+      }));
     },
     async attestStop(companyId:string,agentId:string,operatorId:string,input:{boundary:MuseStopBoundary;expectedRevision:number;workerStopped:true}) {
       return db.transaction(tx=>withExternalAdmissionGuard(tx,companyId,agentId,async()=>{

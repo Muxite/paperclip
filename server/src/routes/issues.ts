@@ -200,6 +200,7 @@ import {
   type IssueWriteDenialCode,
   type IssueWriteDenialContext,
 } from "@paperclipai/shared";
+import { museCloseRefusal, openMuseRunForAgent } from "../automax/muse-release.js";
 import { trackAgentTaskCompleted } from "@paperclipai/shared/telemetry";
 import { getTelemetryClient } from "../telemetry.js";
 import { resolveTelemetryPerson, withTelemetryActor } from "../telemetry-company-scope.js";
@@ -15534,6 +15535,12 @@ export function issueRoutes(
         typeof updateFields.status === "string" &&
         updateFields.status !== existing.status &&
         isClosedIssueStatus(updateFields.status);
+      // AUT-770: closing a task whose Muse run is still open would cancel that run and lock Muse out of all new work. Refuse, and name the run.
+      if (terminalizingIssue && existing.assigneeAgentId) {
+        const openMuse = await openMuseRunForAgent(db, existing.companyId, existing.assigneeAgentId);
+        const refusal = museCloseRefusal(updateFields.status as string, openMuse);
+        if (refusal) throw refusal;
+      }
       if (
         req.actor.source !== "mcp_oauth" && !assigneeWillChange &&
         terminalizingIssue &&

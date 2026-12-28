@@ -23,6 +23,7 @@ import { sql } from "drizzle-orm";
 import { museIdentity, museCredentialHash } from "../services/muse-identity.js";
 import * as museIdentityModule from "../services/muse-identity.js";
 import { museTransportRoutes, museBoardRoutes } from "../routes/muse.js";
+import { openMuseRunForAgent } from "../automax/muse-release.js";
 import { projectRoutes } from "../routes/projects.js";
 import { activityRoutes } from "../routes/activity.js";
 import * as activityLogModule from "../services/activity-log.js";
@@ -1573,6 +1574,34 @@ describe("personal Muse control plane",()=>{
       expect(await f.broker.inspect(fresh,{version:1,query:"operation.receipt",assignmentId:f.assignment.id,requestId})).toMatchObject({status:"accepted"});
       const [claimed]=await db.select().from(assignments).where(eq(assignments.id,f.assignment.id));expect(claimed.claimedAt).toBeInstanceOf(Date);expect(claimed.nativeAcceptedAt).toBeInstanceOf(Date);
     }finally{await detach();}
+  });
+  it("AUT-770: a person releases a stuck unfinished read only with the exact confirmed list, and admission reopens", async()=>{
+    const f=await active();
+    try {
+      await f.broker.act(f.subject,{version:1,command:"accept",assignmentId:f.assignment.id,requestId:randomUUID()});
+      expect(await openMuseRunForAgent(db,f.company.id,f.agent.id)).toEqual({runId:f.runId});
+      // The stuck read that never settled (AUT-758 at 05:49:08 UTC), left pending.
+      const [stuck]=await db.insert(operations).values({companyId:f.company.id,assignmentId:f.assignment.id,requestId:randomUUID(),digest:"stuck-read",command:{action:"tool",input:{tool:"read_current_wake_comments"}},status:"pending"}).returning();
+      await f.port.dispatch({sourceEventId:randomUUID(),payload:{kind:"authority_revoked",binding:f.ref}});
+      await db.update(heartbeatRuns).set({status:"cancelled",finishedAt:new Date()}).where(eq(heartbeatRuns.id,f.runId));
+      const stopped=(await f.broker.bindingForAgent(f.company.id,f.agent.id))!;
+      expect(stopped.unfinishedOperations).toEqual([expect.objectContaining({id:stuck.id,name:"read_current_wake_comments",kind:"read",status:"pending"})]);
+      expect(await openMuseRunForAgent(db,f.company.id,f.agent.id)).toBeNull();
+      await expect(db.transaction(tx=>withExternalAdmissionGuard(tx,f.company.id,f.agent.id,()=>assertNoExternalOverlap(tx,f.company.id,f.agent.id)))).rejects.toMatchObject({details:{code:"external_agent_overlap",holdRunId:f.runId}});
+      // Refused: a confirmation that omits the listed operation, and one on a stale revision.
+      await expect(f.broker.releaseUnfinished(f.company.id,f.agent.id,f.operatorId,{operationIds:[],expectedRevision:stopped.revision,workerStopped:true})).rejects.toMatchObject({details:{code:"muse_unfinished_operations_changed"}});
+      await expect(f.broker.releaseUnfinished(f.company.id,f.agent.id,f.operatorId,{operationIds:[stuck.id],expectedRevision:stopped.revision+1,workerStopped:true})).rejects.toMatchObject({status:409});
+      const [untouched]=await db.select().from(operations).where(eq(operations.id,stuck.id));expect(untouched.status).toBe("pending");
+      // Accepted: the exact list and current revision.
+      expect(await f.broker.releaseUnfinished(f.company.id,f.agent.id,f.operatorId,{operationIds:[stuck.id],expectedRevision:stopped.revision,workerStopped:true})).toEqual({status:"released",operationCount:1,holdCount:1});
+      const [released]=await db.select().from(operations).where(eq(operations.id,stuck.id));
+      expect(released.status).toBe("operator_released");expect(released.outcome).toMatchObject({releasedBy:f.operatorId,previousStatus:"pending"});
+      const [hold]=await db.select().from(externalAgentHolds).where(eq(externalAgentHolds.assignmentId,f.assignment.id));
+      expect(hold).toMatchObject({workerUnknown:false,nativeEffectsUnknown:false});expect(hold.releasedAt).toBeInstanceOf(Date);
+      await expect(db.transaction(tx=>withExternalAdmissionGuard(tx,f.company.id,f.agent.id,()=>assertNoExternalOverlap(tx,f.company.id,f.agent.id)))).resolves.toBeUndefined();
+      const [log]=await db.select().from(activityLog).where(and(eq(activityLog.companyId,f.company.id),eq(activityLog.action,"muse.unfinished_operations_released")));
+      expect(log).toMatchObject({actorId:f.operatorId,entityId:f.agent.id,details:{source:"session",operations:[expect.objectContaining({id:stuck.id,name:"read_current_wake_comments",kind:"read"})]}});
+    }finally{await f.detach();}
   });
   it.each([false,true])("excludes fenced historical answers from pending health while retaining stop barriers:effects=%s",async(nativeEffectsUnknown)=>{
     const f=await active();try {
