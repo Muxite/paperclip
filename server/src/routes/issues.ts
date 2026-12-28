@@ -17070,6 +17070,8 @@ export function issueRoutes(
     );
     if (!existing) return;
     if (!(await assertAgentIssueMutationAllowed(req, res, existing))) return;
+    // automax patch (AUT-844): deleting an open ask for the owner removes the owner's question; only the owner may.
+    if (req.actor.type === "agent" && await isOwnerAskNow(db, existing)) throw ownerAskConflict(ownerAskRefusalText(existing.identifier));
     const attachments = await svc.listAttachments(id);
 
     const issue = await svc.remove(id, req.actor.type === "agent" ? req.actor.agentId : null);

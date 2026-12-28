@@ -105,6 +105,13 @@ describe("owner asks stay with the owner (AUT-844)", () => {
       expect((await row(id)).assigneeAgentId).toBeNull();
     });
 
+    it("an agent cannot delete an open ask for the owner", async () => {
+      const id = await ask();
+      const res = await request(app(agent())).delete(`/api/issues/${id}`);
+      expect(res.status).toBe(409);
+      expect((await row(id)).status).toBe("todo");
+    });
+
     it("an agent cannot delete the owner-ask label, which would unmark every ask for the owner", async () => {
       const res = await request(app(agent())).delete(`/api/labels/${askLabel}`);
       expect(res.status).toBe(409);
