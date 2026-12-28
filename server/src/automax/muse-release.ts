@@ -1,5 +1,5 @@
 // automax (AUT-770): a person releases a Muse hold left by unfinished operations; closing a task never cancels an open Muse run.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import { heartbeatRuns, museRunnerAssignments } from "@paperclipai/db";
 import { conflict, forbidden, HttpError } from "../errors.js";
@@ -52,6 +52,8 @@ export async function openMuseRunForAgent(db: Db, companyId: string, agentId: st
   const [assignment] = await db.select({ runId: museRunnerAssignments.runId }).from(museRunnerAssignments).where(and(
     eq(museRunnerAssignments.companyId, companyId), eq(museRunnerAssignments.agentId, agentId),
     inArray(museRunnerAssignments.status, ["offered", "claimed", "accepted"]),
+    // An assignment past its expiry has no authority left (muse.ts refuses it), and nothing sweeps it to a final state.
+    gt(museRunnerAssignments.expiresAt, new Date()),
   ));
   return assignment ? { runId: assignment.runId } : null;
 }
