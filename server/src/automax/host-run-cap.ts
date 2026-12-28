@@ -61,10 +61,8 @@ export async function assertAutomaxHostRunSlotFree(tx: Tx, run: { agentId: strin
   if (AUTOMAX_SHORT_RUN_ROLES.includes(mine.role)) return;
   const reserved = automaxReservedLocalRuns(limit, env);
   if (reserved === 0) return;
-  // automax patch (AUT-742): an agent with nothing running here may take the reserved slot too, so one idle agent
-  // is not stuck behind other agents' long jobs.
-  const [ownRow] = await runningHere(eq(heartbeatRuns.agentId, run.agentId));
-  if (Number(ownRow?.count ?? 0) === 0) return;
+  // automax (AUT-515, Muk 2026-12-28 "B"): only short lead runs take the reserved slot. An idle agent's long run waits
+  // in queue order like any other long run; the AUT-742 idle exception is removed (it let four first runs fill the cap).
   const [longRow] = await runningHere(notInArray(agents.role, [...AUTOMAX_SHORT_RUN_ROLES]));
   const long = Number(longRow?.count ?? 0);
   if (long >= limit - reserved) throw full(long, limit - reserved);

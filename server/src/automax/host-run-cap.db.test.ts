@@ -78,7 +78,7 @@ describeIssueRecovery("automax host run cap", () => {
       .rejects.toBeInstanceOf(AgentRunSlotsFull);                  // the total cap still holds for leads too
   }, 600_000);
 
-  it("reserved slot goes to an agent with nothing running (AUT-742)", async () => {
+  it("an idle agent's long run does not take the reserved slot (AUT-515 F1, B)", async () => {
     const { companyId } = await state.fixture();
     process.env.AUTOMAX_HOST = "jifan";
     process.env.AUTOMAX_MAX_LOCAL_RUNS = "2";   // default reserve: 1
@@ -88,7 +88,21 @@ describeIssueRecovery("automax host run cap", () => {
     await expect(assertAgentRunSlotFree(state.db, await run(companyId, builder, "queued")))
       .rejects.toBeInstanceOf(AgentRunSlotsFull);                  // another long job of the same kind still waits
     await expect(assertAgentRunSlotFree(state.db, await run(companyId, idle, "queued")))
-      .resolves.toBeUndefined();                                    // an idle agent gets the reserved slot
+      .rejects.toBeInstanceOf(AgentRunSlotsFull);                  // an idle agent's long run waits too; the reserve is for lead runs
+  }, 600_000);
+
+  it("a lead run takes the reserved slot even when two idle agents' long runs are queued (AUT-515 F1)", async () => {
+    const { companyId } = await state.fixture();
+    process.env.AUTOMAX_HOST = "jifan";
+    process.env.AUTOMAX_MAX_LOCAL_RUNS = "2";   // default reserve: 1
+    const idleA = await agent(companyId, "idle-a", "claude_local");
+    const idleB = await agent(companyId, "idle-b", "claude_local");
+    const lead = await agent(companyId, "lead", "claude_local", undefined, "pm");
+    await run(companyId, idleA, "running");                         // one long job holds the non-reserved slot
+    await expect(assertAgentRunSlotFree(state.db, await run(companyId, idleB, "queued")))
+      .rejects.toBeInstanceOf(AgentRunSlotsFull);
+    await expect(assertAgentRunSlotFree(state.db, await run(companyId, lead, "queued")))
+      .resolves.toBeUndefined();                                    // the lead gets the reserved slot
   }, 600_000);
 
   it("reserved slot: default 1, never the whole cap", () => {
