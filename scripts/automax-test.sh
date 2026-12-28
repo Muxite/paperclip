@@ -23,6 +23,9 @@ umask 022
 # AUTOMAX_MAX_LOCAL_RUNS=4 (AUT-515: it made P6-23 AgentRunSlotsFull fail in batch 8). Unset here, so every suite
 # run sees the code's defaults whatever the caller exports.
 unset AUTOMAX_MAX_LOCAL_RUNS AUTOMAX_RESERVED_LOCAL_RUNS
+# A later job starts with a near-empty environment; vitest then colours its summary line, and the pass check below
+# (^ +Tests +N passed) misses it. NO_COLOR keeps the line plain (AUT-515).
+export NO_COLOR=1
 
 cd "$(git rev-parse --show-toplevel)"
 

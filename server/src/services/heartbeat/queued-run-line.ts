@@ -180,7 +180,9 @@ export async function queuedRunDispatchFacts<R extends QueuedRunDispatchRun>(
   // automax patch (AUT-712): who waits on each run (blocked tasks, owner asks), read once for the whole queue.
   const waiterFacts = await queuedRunWaiterFacts(db, agent.companyId, queuedRuns.map(run => {
     const issueId = issueIdOf(run);
-    return { id: run.id, createdAt: run.createdAt, issueId, issueCreatedByUser: Boolean(issueId && issueById.get(issueId)?.createdByUserId) };
+    // a subtask under a person's task is the person's ask too (AUT-515: the batch-4 queue test)
+    return { id: run.id, createdAt: run.createdAt, issueId,
+      issueCreatedByUser: Boolean(issueId && (issueById.get(issueId)?.createdByUserId || personTreeIssueIds.has(issueId))) };
   }));
   const cleanSources = await listCleanContinuationSourceRunIds(db, agent.companyId,
     [...new Set(queuedRuns.flatMap(run => cleanContinuationSourceRunId(run) ?? []))]);
