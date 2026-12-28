@@ -19,7 +19,7 @@ import { ISSUE_SUMMARIES_MAX_IDS, issueChatBootstrapQuerySchema, issueSummariesQ
 import { readIssueChatBootstrapItems } from "../services/issue-chat-bootstrap.js";
 import { registerIssueDocumentBatchRoute } from "./issue-document-batch.js";
 import { registerAxIssueSummariesRoute } from "../automax/issue-summaries.js"; // automax patch
-import { activeAgentIn, assertOwnerAskMoveAllowed, HAND_OVER_LABEL, isOwnerAskNow, ownerAskLabels, ownerAskReleaseBody, ownerAskReleaseRefusal, rerouteLabelIds } from "../automax/owner-ask-lock.js"; // automax patch (AUT-844)
+import { activeAgentIn, assertOwnerAskMoveAllowed, HAND_OVER_LABEL, isOwnerAskNow, ownerAskConflict, ownerAskLabels, ownerAskRefusalText, ownerAskReleaseBody, ownerAskReleaseRefusal, rerouteLabelIds } from "../automax/owner-ask-lock.js"; // automax patch (AUT-844)
 import { issueRunPresenceService } from "../services/issue-run-presence.js";
 import { activityService } from "../services/activity.js";
 import { listIssueNavigationState, listIssueSummaries } from "../services/issue-summaries.js";
@@ -93,6 +93,7 @@ import {
   documents,
   executionWorkspaces,
   heartbeatRuns,
+  issues,
   labels,
   issueApprovals,
   issueAccessGrants,
@@ -17296,16 +17297,22 @@ export function issueRoutes(
     const agentId = req.actor.type === "agent" ? req.actor.agentId : null;
     const runId = req.actor.type === "agent" ? (req.actor.runId ?? null) : null;
     const userId = req.actor.type === "user" ? (req.actor.userId ?? null) : null;
-    const note = body.action === "withdraw"
-      ? `Withdrawn, not answered: ${body.reason}\n\nThe owner has not said yes to anything here.`
-      : (body.note ?? `This is a routine step (${body.reason}), so it moves from the owner to an agent.`);
-    await svc.addComment(issue.id, note, { agentId: agentId ?? undefined, userId: userId ?? undefined, runId });
     const move = body.action === "withdraw"
       ? { status: "cancelled" }
       : { status: "todo", assigneeUserId: null, assigneeAgentId: body.toAgentId!,
           labelIds: rerouteLabelIds(labelRefs, body.handOverLabelId) };
-    const updated = await svc.update(issue.id, { ...move, actorAgentId: agentId, actorRunId: runId, actorUserId: userId },
-      db, undefined, undefined, { ownerAskRelease: true });
+    // The refusal is read again under the row lock, so an answer that lands meanwhile is never cancelled.
+    const updated = await db.transaction(async (tx) => {
+      const [fresh] = await tx.select().from(issues).where(eq(issues.id, id)).for("update");
+      const late = fresh ? ownerAskReleaseRefusal(fresh, await ownerAskLabels(tx, id), body) : "Issue not found";
+      if (late) throw conflict(late, { code: "owner_ask_release_refused" });
+      return svc.update(id, { ...move, actorAgentId: agentId, actorRunId: runId, actorUserId: userId },
+        tx, undefined, undefined, { ownerAskRelease: true });
+    });
+    const note = body.action === "withdraw"
+      ? `Withdrawn, not answered: ${body.reason}\n\nThe owner has not said yes to anything here.`
+      : (body.note ?? `This is a routine step (${body.reason}), so it moves from the owner to an agent.`);
+    await svc.addComment(issue.id, note, { agentId: agentId ?? undefined, userId: userId ?? undefined, runId });
     await logActivity(db, {
       companyId: issue.companyId,
       actorType: agentId ? "agent" : "user",
@@ -17330,6 +17337,8 @@ export function issueRoutes(
     );
     if (!existing) return;
     if (!(await assertAgentIssueMutationAllowed(req, res, existing))) return;
+    // automax patch (AUT-844): releasing can move an ask's status (in_progress -> todo); an ask for the owner is not an agent's to release.
+    if (req.actor.type === "agent" && await isOwnerAskNow(db, existing)) throw ownerAskConflict(ownerAskRefusalText(existing.identifier));
     const actorRunId = requireAgentRunId(req, res);
     if (req.actor.type === "agent" && !actorRunId) return;
 
@@ -19785,6 +19794,7 @@ export function issueRoutes(
         currentIssue.executionPolicy ?? null,
       );
       const shouldAutoApproveReviewComment =
+        !ownerAskCommentLocked &&
         currentIssue.status === "in_review" &&
         currentExecutionState?.status === "pending" &&
         actorMatchesExecutionParticipant(

@@ -51,9 +51,14 @@ export function ownerAskMoveRefusal(state: AskState, labelRefs: LabelRef[], move
     (move.assigneeAgentId !== undefined && move.assigneeAgentId !== state.assigneeAgentId) ||
     (move.labelIds !== undefined && !sameIds(move.labelIds, labelRefs.map((l) => l.id)));
   if (!changed) return null;
-  return `${state.identifier} is an ask for the owner, so only the owner can move, answer, close or cancel it. ` +
+  return ownerAskRefusalText(state.identifier);
+}
+
+/** The message an agent gets for any move on an open ask for the owner (the lock, the release route, the reopen path). */
+export function ownerAskRefusalText(identifier: string): string {
+  return `${identifier} is an ask for the owner, so only the owner can move, answer, close or cancel it. ` +
     "Agents may comment on it. Leave your task blocked on it. If the ask is no longer needed, run " +
-    `scripts/ask-owner withdraw ${state.identifier} --because "<what you saw>".`;
+    `scripts/ask-owner withdraw ${identifier} --because "<what you saw>".`;
 }
 
 function sameIds(a: string[], b: string[]): boolean {
@@ -118,7 +123,8 @@ export async function activeAgentIn(db: any, companyId: string, agentId: string)
   return rows.length === 1 && !["paused", "terminated"].includes(rows[0].status);
 }
 
-/** Label ids to keep when a reroute adds the hand-over label. */
+/** Labels after a reroute: every label but owner-ask (the step is no longer an ask), plus the hand-over label. */
 export function rerouteLabelIds(current: LabelRef[], handOverLabelId: string | undefined): string[] {
-  return [...new Set([...current.map((l) => l.id), ...(handOverLabelId ? [handOverLabelId] : [])])];
+  const kept = current.filter((l) => l.name !== OWNER_ASK_LABEL).map((l) => l.id);
+  return [...new Set([...kept, ...(handOverLabelId ? [handOverLabelId] : [])])];
 }

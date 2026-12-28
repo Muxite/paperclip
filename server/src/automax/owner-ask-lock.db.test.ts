@@ -105,6 +105,23 @@ describe("owner asks stay with the owner (AUT-844)", () => {
       expect((await row(id)).assigneeAgentId).toBeNull();
     });
 
+    it("an agent cannot release an ask for the owner (the release route can move it to todo)", async () => {
+      const id = await ask({ status: "in_progress" });
+      const res = await request(app(agent())).post(`/api/issues/${id}/release`);
+      expect(res.status).toBe(409);
+      expect((await row(id)).status).toBe("in_progress");
+    });
+
+    it("an agent's approval of an ask in review posts but does not approve it", async () => {
+      const id = await ask({ status: "in_review" });
+      await db.update(issues).set({ executionState: { status: "pending", currentParticipant: { type: "agent", agentId: agentA } } })
+        .where(eq(issues.id, id));
+      const res = await request(app(agent())).post(`/api/issues/${id}/comments`)
+        .send({ body: "## Review: APPROVED\n\nThe login is verified." });
+      expect(res.status).toBe(201);
+      expect((await row(id)).status).toBe("in_review");
+    });
+
     it("an agent's comment posts but does not move the ask", async () => {
       const id = await ask({ status: "blocked" });
       const res = await request(app(agent())).post(`/api/issues/${id}/comments`).send({ body: "Still waiting on the owner.", status: "todo" });
@@ -164,7 +181,7 @@ describe("owner asks stay with the owner (AUT-844)", () => {
       const names = (await db.select({ name: labels.name }).from(issueLabels)
         .innerJoin(labels, eq(labels.id, issueLabels.labelId))
         .where(eq(issueLabels.issueId, id))).map((l) => l.name).sort();
-      expect(names).toEqual(["hand-over", "owner-ask"]);
+      expect(names).toEqual(["hand-over"]);             // the step is no longer an ask, so owner-ask goes
     });
 
     it("reroute refuses an ask that names a kind, so it stays with the owner", async () => {
