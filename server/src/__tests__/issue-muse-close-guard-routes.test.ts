@@ -135,6 +135,7 @@ function registerServiceMocks() {
       listForIssue: vi.fn(async () => []),
       expireRequestConfirmationsSupersededByComment: vi.fn(async () => []),
       expireStaleRequestConfirmationsForIssueDocument: vi.fn(async () => []),
+      expirePendingInteractionsForTerminalIssue: vi.fn(async () => []),
     }),
     issueRecoveryActionService: () => ({
       getActiveForIssue: vi.fn(async () => null),
@@ -172,6 +173,7 @@ function stubDb() {
     from: () => ({
       where: () => ({
         limit: async () => openRows.rows,
+        orderBy: async () => [],
         then: (onFulfilled: (rows: unknown[]) => unknown, onRejected?: (reason: unknown) => unknown) =>
           Promise.resolve([]).then(onFulfilled, onRejected),
       }),

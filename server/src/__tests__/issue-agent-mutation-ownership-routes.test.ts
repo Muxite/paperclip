@@ -449,6 +449,10 @@ function createRunContextDb(
               ? [{ id: "inbox-member" }] : []),
           })) };
         }
+        // AUT-770: the open-Muse-run lookup must see no Muse run here; the generic fallback would invent one.
+        if (getTableName(table) === "muse_runner_assignments" || (getTableName(table) === "heartbeat_runs" && Object.keys(selection).join() === "id")) {
+          return { where: vi.fn(() => ({ limit: vi.fn(async () => []) })) };
+        }
         if (getTableName(table) === "case_handoffs") return emptyCaseHandoffQuery();
         if (emptyWakeQueue && getTableName(table) === "agent_wakeup_requests") {
           return buildQuery({}, false, true);
@@ -3663,6 +3667,10 @@ describe("agent issue mutation checkout ownership", () => {
         transaction: async (callback: (tx: Record<string, never>) => Promise<unknown>) => callback({}),
         select: vi.fn((selection: Record<string, unknown> = {}) => ({
           from: vi.fn((table: Parameters<typeof getTableName>[0]) => {
+            // AUT-770: the open-Muse-run lookup must see no Muse run here; the generic fallback would invent one.
+            if (getTableName(table) === "muse_runner_assignments" || (getTableName(table) === "heartbeat_runs" && Object.keys(selection).join() === "id")) {
+              return { where: vi.fn(() => ({ limit: vi.fn(async () => []) })) };
+            }
             if ((getTableName(table) === "issues" && "conversationAgentId" in selection)
               || (getTableName(table) === "agents" && Object.keys(selection).sort().join(",") === "companyId,id,permissions")) {
               return policyDb.select(selection).from(table);
