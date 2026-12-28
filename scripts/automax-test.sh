@@ -26,6 +26,8 @@ unset AUTOMAX_MAX_LOCAL_RUNS AUTOMAX_RESERVED_LOCAL_RUNS
 # A later job starts with a near-empty environment; vitest then colours its summary line, and the pass check below
 # (^ +Tests +N passed) misses it. NO_COLOR keeps the line plain (AUT-515).
 export NO_COLOR=1
+# A later job's PATH has no ~/.cargo/bin, so the dot-runner test's cargo build stops with spawnSync cargo ENOENT (AUT-515).
+if ! command -v cargo >/dev/null 2>&1 && [ -x "$HOME/.cargo/bin/cargo" ]; then export PATH="$HOME/.cargo/bin:$PATH"; fi
 
 cd "$(git rev-parse --show-toplevel)"
 
