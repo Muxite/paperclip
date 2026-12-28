@@ -78,6 +78,19 @@ describeIssueRecovery("automax host run cap", () => {
       .rejects.toBeInstanceOf(AgentRunSlotsFull);                  // the total cap still holds for leads too
   }, 600_000);
 
+  it("reserved slot goes to an agent with nothing running (AUT-742)", async () => {
+    const { companyId } = await state.fixture();
+    process.env.AUTOMAX_HOST = "jifan";
+    process.env.AUTOMAX_MAX_LOCAL_RUNS = "2";   // default reserve: 1
+    const builder = await agent(companyId, "builder", "claude_local");
+    const idle = await agent(companyId, "idle-maker", "claude_local");
+    await run(companyId, builder, "running");                       // one long job holds the non-reserved slot
+    await expect(assertAgentRunSlotFree(state.db, await run(companyId, builder, "queued")))
+      .rejects.toBeInstanceOf(AgentRunSlotsFull);                  // another long job of the same kind still waits
+    await expect(assertAgentRunSlotFree(state.db, await run(companyId, idle, "queued")))
+      .resolves.toBeUndefined();                                    // an idle agent gets the reserved slot
+  }, 600_000);
+
   it("reserved slot: default 1, never the whole cap", () => {
     expect(automaxReservedLocalRuns(4, {})).toBe(1);
     expect(automaxReservedLocalRuns(4, { AUTOMAX_RESERVED_LOCAL_RUNS: "0" })).toBe(0);
