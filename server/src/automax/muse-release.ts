@@ -1,8 +1,9 @@
 // automax (AUT-770): a person releases a Muse hold left by unfinished operations; closing a task never cancels an open Muse run.
-import { and, eq, gt, inArray, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import { heartbeatRuns, issues, museRunnerAssignments } from "@paperclipai/db";
 import { conflict, forbidden, HttpError } from "../errors.js";
+import { logActivity } from "../services/activity-log.js";
 
 export type OperatorActorLike = { type?: string | null; source?: string | null } | null | undefined;
 
@@ -74,34 +75,72 @@ export function shouldApplyDeferredMuseClose(
   return issue.status === d.expectedStatus && issue.assigneeAgentId === d.expectedAssigneeAgentId;
 }
 
-export async function deferMuseClose(db: Db, runId: string, close: DeferredMuseClose): Promise<void> {
-  const [row] = await db.select({ contextSnapshot: heartbeatRuns.contextSnapshot })
-    .from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
-  const snapshot = (row?.contextSnapshot && typeof row.contextSnapshot === "object" ? row.contextSnapshot : {}) as Record<string, unknown>;
-  await db.update(heartbeatRuns).set({ contextSnapshot: { ...snapshot, museDeferredClose: close } })
-    .where(eq(heartbeatRuns.id, runId));
+/**
+ * Records the close on the run, atomically, and only while the run is still running. Returns false when the run has
+ * already ended, so the caller refuses instead of returning 202 for a close that no run end would apply (AUT-515 review).
+ */
+export async function deferMuseClose(db: Db, runId: string, close: DeferredMuseClose): Promise<boolean> {
+  const updated = await db.update(heartbeatRuns)
+    .set({ contextSnapshot: sql`jsonb_set(coalesce(${heartbeatRuns.contextSnapshot}, '{}'::jsonb), '{museDeferredClose}', ${JSON.stringify(close)}::jsonb)` })
+    .where(and(eq(heartbeatRuns.id, runId), eq(heartbeatRuns.status, "running")))
+    .returning({ id: heartbeatRuns.id });
+  return updated.length > 0;
 }
 
-/** Called when a run reaches a terminal state. Applies the deferred close if it still holds, then clears the deferral. */
+/**
+ * Applies a deferred close once its run has ended, if the task is still as the worker left it, and always clears the
+ * deferral (atomically). Safe to call from every terminal path and from the periodic sweep: a second call finds nothing.
+ */
 export async function applyDeferredMuseClose(db: Db, run: { id: string; status: string; contextSnapshot: unknown }): Promise<boolean> {
   const d = deferredMuseCloseOf(run.contextSnapshot);
   if (!d) return false;
-  const [issue] = await db.select({ status: issues.status, assigneeAgentId: issues.assigneeAgentId })
+  const [issue] = await db.select({ companyId: issues.companyId, status: issues.status, assigneeAgentId: issues.assigneeAgentId })
     .from(issues).where(eq(issues.id, d.issueId));
-  const apply = shouldApplyDeferredMuseClose(run, issue ?? null);
-  if (apply) {
-    const now = new Date();
-    await db.update(issues).set({
-      status: d.status,
-      updatedAt: now,
-      ...(d.status === "done" ? { completedAt: now } : {}),
-      ...(d.status === "cancelled" ? { cancelledAt: now } : {}),
-    }).where(eq(issues.id, d.issueId));
+  if (!shouldApplyDeferredMuseClose(run, issue ?? null)) {
+    await clearDeferredMuseClose(db, run.id);
+    return false;
   }
-  const snapshot = { ...(run.contextSnapshot as Record<string, unknown>) };
-  delete snapshot.museDeferredClose;
-  await db.update(heartbeatRuns).set({ contextSnapshot: snapshot }).where(eq(heartbeatRuns.id, run.id));
-  return apply;
+  const now = new Date();
+  // Conditional on the state the worker left: a concurrent change to the task makes this a no-op.
+  const applied = await db.update(issues).set({
+    status: d.status,
+    updatedAt: now,
+    ...(d.status === "done" ? { completedAt: now } : {}),
+    ...(d.status === "cancelled" ? { cancelledAt: now } : {}),
+  }).where(and(
+    eq(issues.id, d.issueId),
+    eq(issues.status, d.expectedStatus),
+    d.expectedAssigneeAgentId === null ? isNull(issues.assigneeAgentId) : eq(issues.assigneeAgentId, d.expectedAssigneeAgentId),
+  )).returning({ id: issues.id });
+  await clearDeferredMuseClose(db, run.id);
+  if (applied.length === 0) return false;
+  await logActivity(db, {
+    companyId: issue!.companyId, actorType: "system", actorId: "muse-deferred-close", action: "issue.updated",
+    entityType: "issue", entityId: d.issueId, issueId: d.issueId, runId: run.id,
+    details: { status: d.status, reason: "muse_close_deferred_applied", requestedAt: d.requestedAt },
+  });
+  return true;
+}
+
+async function clearDeferredMuseClose(db: Db, runId: string): Promise<void> {
+  await db.update(heartbeatRuns)
+    .set({ contextSnapshot: sql`${heartbeatRuns.contextSnapshot} - 'museDeferredClose'` })
+    .where(eq(heartbeatRuns.id, runId));
+}
+
+/** Catch-all for runs that end through a writer that does not call the lifecycle hook (AUT-515 review). */
+export async function applyDeferredMuseClosesOnce(db: Db, limit = 50): Promise<number> {
+  const terminal = ["succeeded", "failed", "cancelled", "timed_out", "interrupted"];
+  const runs = await db.select({ id: heartbeatRuns.id, status: heartbeatRuns.status, contextSnapshot: heartbeatRuns.contextSnapshot })
+    .from(heartbeatRuns)
+    .where(and(inArray(heartbeatRuns.status, terminal),
+      sql`${heartbeatRuns.contextSnapshot} -> 'museDeferredClose' is not null`))
+    .limit(limit);
+  let applied = 0;
+  for (const run of runs) {
+    if (await applyDeferredMuseClose(db, run)) applied += 1;
+  }
+  return applied;
 }
 
 /** A close (done or cancelled) would cancel an open Muse run and fence the worker. Refuse it and name the run. */

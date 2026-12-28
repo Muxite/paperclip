@@ -1,4 +1,5 @@
 import { tailscaleNetworks } from "./services/connectors/tailscale/network.js";
+import { applyDeferredMuseClosesOnce } from "./automax/muse-release.js";
 import type { IdleDeadlineOwners } from "./services/idle-deadline-types.js";
 import { closeProcessRunAdmission, isProcessRunAdmissionClosed } from "./services/heartbeat/run-admission.js";
 import { registerReattachPhaseWork } from "./services/heartbeat/reattach-phase.js";
@@ -2062,6 +2063,14 @@ async function startServerWithDatabaseTeardown(
     };
 
     const startHeartbeatScheduler = () => {
+      // AUT-515 F2: a worker's close deferred during a Muse run is applied once that run ends, whichever path ended it.
+      const museCloseSweep = setInterval(() => {
+        if (heartbeatSchedulerStopped) return;
+        applyDeferredMuseClosesOnce(db as any).then(applied => {
+          if (applied > 0) logger.info({ applied }, "deferred Muse task closes applied");
+        }).catch((err: unknown) => { logger.warn({ err }, "deferred Muse task close sweep failed"); });
+      }, 30_000);
+      museCloseSweep.unref();
       if (isCloudManagedInstance()) {
         const status = registerRoutineExecutionStatusWork(deliveryWork, routineExecutionStatusService(db as any),
           () => !isIdleTaskDrainActive() && !isWarmStandby() && !heartbeatSchedulerStopped);
