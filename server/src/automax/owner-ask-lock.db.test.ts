@@ -105,6 +105,13 @@ describe("owner asks stay with the owner (AUT-844)", () => {
       expect((await row(id)).assigneeAgentId).toBeNull();
     });
 
+    it("an agent cannot delete the owner-ask label, which would unmark every ask for the owner", async () => {
+      const res = await request(app(agent())).delete(`/api/labels/${askLabel}`);
+      expect(res.status).toBe(409);
+      const [still] = await db.select().from(labels).where(eq(labels.id, askLabel));
+      expect(still?.name).toBe("owner-ask");
+    });
+
     it("an agent cannot release an ask for the owner (the release route can move it to todo)", async () => {
       const id = await ask({ status: "in_progress" });
       const res = await request(app(agent())).post(`/api/issues/${id}/release`);

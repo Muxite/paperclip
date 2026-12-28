@@ -19,7 +19,7 @@ import { ISSUE_SUMMARIES_MAX_IDS, issueChatBootstrapQuerySchema, issueSummariesQ
 import { readIssueChatBootstrapItems } from "../services/issue-chat-bootstrap.js";
 import { registerIssueDocumentBatchRoute } from "./issue-document-batch.js";
 import { registerAxIssueSummariesRoute } from "../automax/issue-summaries.js"; // automax patch
-import { activeAgentIn, assertOwnerAskMoveAllowed, HAND_OVER_LABEL, isOwnerAskNow, ownerAskConflict, ownerAskLabels, ownerAskRefusalText, ownerAskReleaseBody, ownerAskReleaseRefusal, rerouteLabelIds } from "../automax/owner-ask-lock.js"; // automax patch (AUT-844)
+import { activeAgentIn, assertOwnerAskMoveAllowed, HAND_OVER_LABEL, isOwnerAskNow, OWNER_ASK_LABEL, ownerAskConflict, ownerAskLabels, ownerAskRefusalText, ownerAskReleaseBody, ownerAskReleaseRefusal, rerouteLabelIds } from "../automax/owner-ask-lock.js"; // automax patch (AUT-844)
 import { issueRunPresenceService } from "../services/issue-run-presence.js";
 import { activityService } from "../services/activity.js";
 import { listIssueNavigationState, listIssueSummaries } from "../services/issue-summaries.js";
@@ -9275,6 +9275,10 @@ export function issueRoutes(
       "Label not found",
     );
     if (!existing) return;
+    // automax patch (AUT-844): the owner-ask label is the mark of every ask for the owner; deleting it would unlock them all.
+    if (req.actor.type === "agent" && existing.name === OWNER_ASK_LABEL) {
+      throw conflict("owner-ask is the owner's label; agents may not delete it (AUT-844)");
+    }
     const removed = await svc.deleteLabel(labelId);
     if (!removed) {
       res.status(404).json({ error: "Label not found" });
@@ -17302,13 +17306,18 @@ export function issueRoutes(
       : { status: "todo", assigneeUserId: null, assigneeAgentId: body.toAgentId!,
           labelIds: rerouteLabelIds(labelRefs, body.handOverLabelId) };
     // The refusal is read again under the row lock, so an answer that lands meanwhile is never cancelled.
+    const postCommitPublications: ActivityPublication[] = [];
+    const postCommitActions: IssuePostCommitAction[] = [];
     const updated = await db.transaction(async (tx) => {
       const [fresh] = await tx.select().from(issues).where(eq(issues.id, id)).for("update");
       const late = fresh ? ownerAskReleaseRefusal(fresh, await ownerAskLabels(tx, id), body) : "Issue not found";
       if (late) throw conflict(late, { code: "owner_ask_release_refused" });
       return svc.update(id, { ...move, actorAgentId: agentId, actorRunId: runId, actorUserId: userId },
-        tx, undefined, undefined, { ownerAskRelease: true });
+        tx, postCommitPublications, postCommitActions, { ownerAskRelease: true });
     });
+    // Published and flushed after the commit, as the PATCH route does for a terminal status.
+    for (const publication of postCommitPublications) publishActivity(publication);
+    await flushIssuePostCommitActions(postCommitActions);
     const note = body.action === "withdraw"
       ? `Withdrawn, not answered: ${body.reason}\n\nThe owner has not said yes to anything here.`
       : (body.note ?? `This is a routine step (${body.reason}), so it moves from the owner to an agent.`);
