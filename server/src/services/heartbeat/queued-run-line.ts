@@ -13,6 +13,7 @@ import {
   type QueuedRunDispatchInput,
 } from "./queued-run-dispatch-order.js";
 import { parseHeartbeatPolicy } from "./timer-policy.js";
+import { queuedRunWaiterFacts } from "./queued-run-waiters.js"; // automax patch (AUT-712)
 import { QUEUED_RUN_ORDER_CONTEXT_KEYS, cleanContinuationSourceRunId, listCleanContinuationSourceRunIds } from "./queued-run-provenance.js";
 import { instanceSettingsService, isTruthyRuntimeEnvValue, resolveWorktreeRunExecutionActivation } from "../instance-settings.js";
 
@@ -176,6 +177,11 @@ export async function queuedRunDispatchFacts<R extends QueuedRunDispatchRun>(
       return issueId && issueById.has(issueId) && !issueById.get(issueId)?.createdByUserId ? [issueId] : [];
     }))
     : new Set<string>();
+  // automax patch (AUT-712): who waits on each run (blocked tasks, owner asks), read once for the whole queue.
+  const waiterFacts = await queuedRunWaiterFacts(db, agent.companyId, queuedRuns.map(run => {
+    const issueId = issueIdOf(run);
+    return { id: run.id, createdAt: run.createdAt, issueId, issueCreatedByUser: Boolean(issueId && issueById.get(issueId)?.createdByUserId) };
+  }));
   const cleanSources = await listCleanContinuationSourceRunIds(db, agent.companyId,
     [...new Set(queuedRuns.flatMap(run => cleanContinuationSourceRunId(run) ?? []))]);
   const facts = queuedRuns.map(run => {
@@ -196,6 +202,8 @@ export async function queuedRunDispatchFacts<R extends QueuedRunDispatchRun>(
       shareDeferred: input.shareDeferred?.(run.id) ?? false,
       personTask: Boolean(issue?.createdByUserId) || Boolean(issueId && personTreeIssueIds.has(issueId)),
       cleanContinuation: Boolean(cleanSourceRunId && cleanSources.has(cleanSourceRunId)),
+      blockedOpen: waiterFacts.get(run.id)?.blockedOpen ?? 0, // automax patch (AUT-712)
+      ownerAsk: waiterFacts.get(run.id)?.ownerAsk ?? false, // automax patch (AUT-712)
     };
   });
   const since = dispatchHistoryStart(facts, now);

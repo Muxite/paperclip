@@ -1,4 +1,5 @@
 import { EXTERNAL_CHAT_MESSAGE_WAKE_REASON } from "../queued-comment-delivery.js";
+import { queuedRunWaiterOrder } from "./queued-run-waiters.js"; // automax patch (AUT-712)
 
 export const ISSUE_CONTINUATION_NEEDED_WAKE_REASON = "issue_continuation_needed";
 
@@ -35,6 +36,9 @@ export type QueuedRunDispatchFacts = {
    */
   personTask?: boolean;
   cleanContinuation?: boolean;
+  /** automax patch (AUT-712): open tasks blocked on this run's task, and an owner ask. See queued-run-waiters.ts. */
+  blockedOpen?: number;
+  ownerAsk?: boolean;
 };
 
 export type QueuedRunDispatchClass = "person" | "work" | "recovery" | "recovery_backlog";
@@ -184,6 +188,7 @@ function sortForDispatch<T extends QueuedRunDispatchFacts>(runs: readonly T[], n
   return [...runs].sort((left, right) =>
     tier(left) - tier(right)
     || left.readinessRank - right.readinessRank
+    || queuedRunWaiterOrder(left, right) // automax patch (AUT-712)
     || left.priorityRank - right.priorityRank
     || left.createdAt.getTime() - right.createdAt.getTime());
 }

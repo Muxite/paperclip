@@ -19,6 +19,16 @@ export function automaxMaxLocalRuns(env: NodeJS.ProcessEnv = process.env): numbe
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/** Roles whose runs are short dispatch runs: a lead's run moves a task on and never builds. Only they may take the reserved slot. */
+export const AUTOMAX_SHORT_RUN_ROLES: readonly string[] = ["pm"]; // automax patch (AUT-712)
+
+/** Host slots that only short runs may take (AUTOMAX_RESERVED_LOCAL_RUNS, default 1), never more than limit-1: a long job cannot hold the last slot. */
+export function automaxReservedLocalRuns(limit: number, env: NodeJS.ProcessEnv = process.env): number { // automax patch (AUT-712)
+  const n = Number.parseInt(env.AUTOMAX_RESERVED_LOCAL_RUNS ?? "", 10);
+  const want = Number.isFinite(n) && n >= 0 ? n : 1;
+  return Math.min(want, Math.max(0, limit - 1));
+}
+
 export function automaxLocalHost(env: NodeJS.ProcessEnv = process.env): string {
   return (env.AUTOMAX_HOST || os.hostname()).split(".")[0].toLowerCase();
 }
@@ -38,12 +48,24 @@ export async function assertAutomaxHostRunSlotFree(tx: Tx, run: { agentId: strin
   const limit = automaxMaxLocalRuns(env);
   if (!limit) return;
   const host = automaxLocalHost(env);
-  const [mine] = await tx.select({ local: runsOnThisHostSql(host) }).from(agents).where(eq(agents.id, run.agentId));
+  const [mine] = await tx.select({ local: runsOnThisHostSql(host), role: agents.role }).from(agents).where(eq(agents.id, run.agentId));
   if (!mine?.local) return;
-  const [row] = await tx.select({ count: sql<number>`count(*)::int` }).from(heartbeatRuns)
+  const runningHere = (extra?: SQL) => tx.select({ count: sql<number>`count(*)::int` }).from(heartbeatRuns)
     .innerJoin(agents, eq(agents.id, heartbeatRuns.agentId))
     .where(and(eq(heartbeatRuns.status, "running"), runsOnThisHostSql(host),
-      replacedRunIds.length ? notInArray(heartbeatRuns.id, replacedRunIds) : undefined));
+      replacedRunIds.length ? notInArray(heartbeatRuns.id, replacedRunIds) : undefined, extra));
+  const [row] = await runningHere();
   const running = Number(row?.count ?? 0);
   if (running >= limit) throw full(running, limit);
+  // automax patch (AUT-712): a long job may not take the reserved slot, so a lead's short dispatch run always gets through.
+  if (AUTOMAX_SHORT_RUN_ROLES.includes(mine.role)) return;
+  const reserved = automaxReservedLocalRuns(limit, env);
+  if (reserved === 0) return;
+  // automax patch (AUT-742): an agent with nothing running here may take the reserved slot too, so one idle agent
+  // is not stuck behind other agents' long jobs.
+  const [ownRow] = await runningHere(eq(heartbeatRuns.agentId, run.agentId));
+  if (Number(ownRow?.count ?? 0) === 0) return;
+  const [longRow] = await runningHere(notInArray(agents.role, [...AUTOMAX_SHORT_RUN_ROLES]));
+  const long = Number(longRow?.count ?? 0);
+  if (long >= limit - reserved) throw full(long, limit - reserved);
 }
