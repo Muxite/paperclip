@@ -61,6 +61,17 @@ describe("sameFailureLoop", () => {
     expect(sameFailureLoop([failed(), failed(), failed(), failed(), { ...failed(), status: "interrupted" }])).toBeNull();
   });
 
+  it("the same failure with a run id or a timestamp in its text still counts as one loop (AUT-515 F6)", () => {
+    const withIds = (n: number) => failed(`Run 7c9e6679-7425-40de-944b-e07fc1f90ae${n} failed at 2026-12-28T1${n}:04:05.123Z, token 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b`);
+    expect(sameFailureLoop(Array.from({ length: 5 }, (_, i) => withIds(i)))).toEqual({
+      errorCode: "adapter_failed", error: withIds(0).error ?? "",
+    });
+    // A different word is a different failure, even with ids on both sides.
+    expect(sameFailureLoop([withIds(0), withIds(1), withIds(2), withIds(3), failed("Run 7c9e6679-7425-40de-944b-e07fc1f90ae9 failed hard")])).toBeNull();
+    // A different error code is still a different failure.
+    expect(sameFailureLoop([withIds(0), withIds(1), withIds(2), withIds(3), { ...withIds(4), errorCode: "other" }])).toBeNull();
+  });
+
   it("a failure with no error code never counts as a loop", () => {
     expect(sameFailureLoop(Array.from({ length: 5 }, () => ({ status: "failed", errorCode: null, error: "x" })))).toBeNull();
   });

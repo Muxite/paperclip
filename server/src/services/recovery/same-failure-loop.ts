@@ -24,6 +24,16 @@ export const NEUTRAL_RUN_STATUSES = ["cancelled", "queued", "running", "schedule
 
 export type SameFailureRun = { status: string; errorCode: string | null; error: string | null };
 
+// Same failure, different ids: an error text often carries the run id, a timestamp or a hash of the moment.
+// Those are replaced before the comparison, and nothing else is: the words, numbers and error code must match.
+// Order matters: timestamps first (their digits would otherwise read as hex), then UUIDs, then long hex runs.
+export function normalizeErrorText(text: string): string {
+  return text
+    .replace(/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/gi, "<time>")
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<id>")
+    .replace(/\b[0-9a-f]{16,}\b/gi, "<hex>");
+}
+
 // `runs` is newest first. Returns the repeated failure when the newest SAME_FAILURE_STOP_RUNS counted runs
 // all failed with one error code and one error text (neutral runs are skipped, see the header).
 export function sameFailureLoop(runs: SameFailureRun[], limit = SAME_FAILURE_STOP_RUNS): { errorCode: string; error: string } | null {
@@ -32,7 +42,9 @@ export function sameFailureLoop(runs: SameFailureRun[], limit = SAME_FAILURE_STO
   if (window.length < limit) return null;
   const [newest] = window;
   if (!newest || newest.status !== "failed" || !newest.errorCode) return null;
-  const repeated = window.every(run => run.status === "failed" && run.errorCode === newest.errorCode && run.error === newest.error);
+  const newestText = normalizeErrorText(newest.error ?? "");
+  const repeated = window.every(run => run.status === "failed" && run.errorCode === newest.errorCode
+    && normalizeErrorText(run.error ?? "") === newestText);
   return repeated ? { errorCode: newest.errorCode, error: newest.error ?? "" } : null;
 }
 
