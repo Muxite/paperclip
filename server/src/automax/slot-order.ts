@@ -22,8 +22,8 @@ export function slotUrgency(run: Pick<SlotRun, "priorityRank" | "createdAt">, no
 }
 
 /**
- * Agents in the order a free slot is offered: by their best ready run (lowest urgency, then oldest), agents with no
- * ready run last (oldest queued run first). Pure: the DB read is in {@link automaxSlotOrder}.
+ * Agents in the order a free slot is offered: by their best ready run (lowest urgency, then oldest). Agents with no ready
+ * run come last, ordered by their most urgent run. Pure: the DB read is in {@link automaxSlotOrder}.
  */
 export function orderAgentsForFreeSlot(runs: readonly SlotRun[], now: Date): string[] {
   const best = new Map<string, { run: SlotRun; urgency: number; ready: boolean }>();
@@ -74,34 +74,37 @@ export async function automaxSlotOrder(db: Db, input: {
       .from(issues).where(inArray(issues.id, issueIds))
     : [];
   const issueById = new Map(issueRows.map(row => [row.id, row]));
+  // A run's task is read only within its own company, as dispatch reads it; readiness is asked for every task the
+  // queued runs name, as dispatch asks.
+  const issueOf = (row: { issueId: string | null; companyId: string }) => {
+    const issue = row.issueId ? issueById.get(row.issueId) : undefined;
+    return issue && issue.companyId === row.companyId ? issue : undefined;
+  };
   const byCompany = new Map<string, string[]>();
   for (const row of rows) {
-    const issue = row.issueId ? issueById.get(row.issueId) : undefined;
-    if (issue) byCompany.set(row.companyId, [...(byCompany.get(row.companyId) ?? []), issue.id]);
+    if (row.issueId && UUID.test(row.issueId)) byCompany.set(row.companyId, [...(byCompany.get(row.companyId) ?? []), row.issueId]);
   }
   const readiness = new Map<string, { isDependencyReady: boolean }>();
   await Promise.all([...byCompany].map(async ([companyId, ids]) => {
     for (const [id, state] of await input.listDependencyReadiness(companyId, [...new Set(ids)])) readiness.set(id, state);
   }));
-  const runs: SlotRun[] = rows.map(row => {
-    const issue = row.issueId ? issueById.get(row.issueId) : undefined;
-    return {
-      agentId: row.agentId,
-      // Same readiness as dispatch: no task, or a task whose dependencies are done.
-      ready: row.issueId ? (issue ? (readiness.get(issue.id)?.isDependencyReady ?? true) : true) : true,
-      priorityRank: issueRunPriorityRank(issue?.priority),
-      createdAt: row.createdAt,
-    };
-  });
+  const runs: SlotRun[] = rows.map(row => ({
+    agentId: row.agentId,
+    // Same readiness as dispatch: no task, or a task whose dependencies are done.
+    ready: row.issueId ? (readiness.get(row.issueId)?.isDependencyReady ?? true) : true,
+    priorityRank: issueRunPriorityRank(issueOf(row)?.priority),
+    createdAt: row.createdAt,
+  }));
   return orderAgentsForFreeSlot(runs, now);
 }
 
 /**
  * Offers a free slot to `order`, in that order. An idle agent's pass is awaited, so its claim lands before the next
- * agent's. A busy agent (a pass already running for it) is not awaited: its pass takes a follow-up and offers again when
- * it ends. So no awaited pass can wait on the pass that started it. `ownAgentId` is always awaited and its result is
- * what this returns; another agent's failed pass is logged and the offer goes on. Its own error is rethrown after the
- * others have been tried.
+ * agent's. A busy agent (a pass already running for it, the caller's own included) is never awaited: the call becomes a
+ * follow-up that its pass runs when it ends. Awaiting a busy pass could wait on the pass that started this offer (a run
+ * that ends inside another agent's claim), so the offer does not. For that reason `ownAgentId`'s result is the
+ * `emptyValue` when its pass is busy. Another agent's failed pass is logged and the offer goes on; the own agent's error
+ * is rethrown after the others have been tried.
  */
 export async function offerSlotInOrder<T>(order: readonly string[], input: {
   ownAgentId?: string;
@@ -111,7 +114,7 @@ export async function offerSlotInOrder<T>(order: readonly string[], input: {
   let own: T = input.emptyValue;
   let ownError: { err: unknown } | null = null;
   for (const agentId of order) {
-    if (agentId !== input.ownAgentId && isAgentDispatchActive(agentId)) {
+    if (isAgentDispatchActive(agentId)) {
       void input.dispatch(agentId).catch(err => logger.warn({ err, agentId },
         "automax slot offer: a busy agent's queued-run pass failed; its next pass offers again"));
       continue;
@@ -140,7 +143,11 @@ export async function offerFreeSlotInUrgencyOrder<T>(db: Db, input: {
   dispatch: (agentId: string) => Promise<T>;
   emptyValue: T;
 }): Promise<T> {
-  const ordered = await automaxSlotOrder(db, input);
+  // A failed read must not leave the slot unoffered: the own agent still gets its pass, as upstream.
+  const ordered = await automaxSlotOrder(db, input).catch((err: unknown) => {
+    logger.warn({ err, ownAgentId: input.ownAgentId }, "automax slot order read failed; the own agent's pass alone runs");
+    return [] as string[];
+  });
   const order = ordered.includes(input.ownAgentId) ? ordered : [...ordered, input.ownAgentId];
   return offerSlotInOrder(order, { ownAgentId: input.ownAgentId, dispatch: input.dispatch, emptyValue: input.emptyValue });
 }

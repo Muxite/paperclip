@@ -2384,6 +2384,19 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
     if (refreshing) await refreshing;
     if (isRunAdmissionClosed() || (await getSchedulingSuppression()).suppressed) return;
     const cutoff = await getWorktreeExecutionCutoff();
+    // automax (AUT-755): under the host cap the agents are tried most urgent first, not in query order. A failed read
+    // falls back to the query order below, so a drain never offers nothing.
+    if (automaxMaxLocalRuns()) {
+      const ordered = await automaxSlotOrder(db, { companyId: scope?.companyId, cutoff,
+        listDependencyReadiness: (companyId, issueIds) => issuesSvc.listDependencyReadiness(companyId, issueIds) })
+        .catch((err: unknown) => { logger.warn({ err }, "automax slot order read failed; the drain uses query order"); return null; });
+      if (ordered) {
+        await offerSlotInOrder(ordered, { emptyValue: [],
+          dispatch: (agentId) => requestQueuedDispatch(agentId, { attachSetupRequest: true, retryRefused: true,
+            continuesChain: false, triedRunIds: new Set() }) });
+        return;
+      }
+    }
     const queuedRuns = await db
       .select({ agentId: heartbeatRuns.agentId })
       .from(heartbeatRuns)
@@ -2397,15 +2410,6 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
         ),
       );
 
-    // automax (AUT-755): under the host cap the agents are tried most urgent first, not in query order.
-    if (automaxMaxLocalRuns()) {
-      const ordered = await automaxSlotOrder(db, { companyId: scope?.companyId, cutoff,
-        listDependencyReadiness: (companyId, issueIds) => issuesSvc.listDependencyReadiness(companyId, issueIds) });
-      await offerSlotInOrder(ordered, { emptyValue: [],
-        dispatch: (agentId) => requestQueuedDispatch(agentId, { attachSetupRequest: true, retryRefused: true,
-          continuesChain: false, triedRunIds: new Set() }) });
-      return;
-    }
     const agentIds = [...new Set(queuedRuns.map((r) => r.agentId))];
     for (const agentId of agentIds) {
       await startNextQueuedRunForAgent(agentId, true, true);
