@@ -246,6 +246,12 @@ function registerRouteMocks() {
     ),
   }));
 
+  // The fake database answers every query with the same rows, so the Muse close guard would see a run that is not there.
+  // The guard has its own tests against a real database (issue-muse-close-guard-routes, muse-control).
+  vi.doMock("../automax/muse-release.js", async () => ({
+    ...await vi.importActual<typeof import("../automax/muse-release.js")>("../automax/muse-release.js"),
+    openMuseRunForAgent: async () => null,
+  }));
   vi.doMock("../services/runner-goals.js", () => ({
     runnerGoalService: () => mockRunnerGoalService,
     RunnerGoalActionError: class RunnerGoalActionError extends Error {},
