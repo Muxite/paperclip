@@ -1588,12 +1588,15 @@ describe("personal Muse control plane",()=>{
       expect(stopped.unfinishedOperations).toEqual([expect.objectContaining({id:stuck.id,name:"read_current_wake_comments",kind:"read",status:"pending"})]);
       expect(await openMuseRunForAgent(db,f.company.id,f.agent.id)).toBeNull();
       await expect(db.transaction(tx=>withExternalAdmissionGuard(tx,f.company.id,f.agent.id,()=>assertNoExternalOverlap(tx,f.company.id,f.agent.id)))).rejects.toMatchObject({details:{code:"external_agent_overlap",holdRunId:f.runId}});
+      // The stop boundary must be attested before a release can clear the hold (AUT-515 review: release never clears an unattested stop).
+      await f.broker.attestStop(f.company.id,f.agent.id,f.operatorId,{boundary:stopped.stop.boundary!,expectedRevision:stopped.stop.bindingRevision!,workerStopped:true});
+      const attested=(await f.broker.bindingForAgent(f.company.id,f.agent.id))!;
       // Refused: a confirmation that omits the listed operation, and one on a stale revision.
-      await expect(f.broker.releaseUnfinished(f.company.id,f.agent.id,f.operatorId,{operationIds:[],expectedRevision:stopped.revision,workerStopped:true})).rejects.toMatchObject({details:{code:"muse_unfinished_operations_changed"}});
-      await expect(f.broker.releaseUnfinished(f.company.id,f.agent.id,f.operatorId,{operationIds:[stuck.id],expectedRevision:stopped.revision+1,workerStopped:true})).rejects.toMatchObject({status:409});
+      await expect(f.broker.releaseUnfinished(f.company.id,f.agent.id,f.operatorId,{operationIds:[],expectedRevision:attested.revision,workerStopped:true})).rejects.toMatchObject({details:{code:"muse_unfinished_operations_changed"}});
+      await expect(f.broker.releaseUnfinished(f.company.id,f.agent.id,f.operatorId,{operationIds:[stuck.id],expectedRevision:attested.revision+1,workerStopped:true})).rejects.toMatchObject({status:409});
       const [untouched]=await db.select().from(operations).where(eq(operations.id,stuck.id));expect(untouched.status).toBe("pending");
       // Accepted: the exact list and current revision.
-      expect(await f.broker.releaseUnfinished(f.company.id,f.agent.id,f.operatorId,{operationIds:[stuck.id],expectedRevision:stopped.revision,workerStopped:true})).toEqual({status:"released",operationCount:1,holdCount:1});
+      expect(await f.broker.releaseUnfinished(f.company.id,f.agent.id,f.operatorId,{operationIds:[stuck.id],expectedRevision:attested.revision,workerStopped:true})).toEqual({status:"released",operationCount:1,holdCount:1});
       const [released]=await db.select().from(operations).where(eq(operations.id,stuck.id));
       expect(released.status).toBe("operator_released");expect(released.outcome).toMatchObject({releasedBy:f.operatorId,previousStatus:"pending"});
       const [hold]=await db.select().from(externalAgentHolds).where(eq(externalAgentHolds.assignmentId,f.assignment.id));

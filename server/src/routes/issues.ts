@@ -15422,7 +15422,7 @@ export function issueRoutes(
         typeof updateFields.status === "string" && updateFields.status !== existing.status &&
         isClosedIssueStatus(updateFields.status) && existing.assigneeAgentId
       ) {
-        const openMuse = await openMuseRunForAgent(db, existing.companyId, existing.assigneeAgentId);
+        const openMuse = await openMuseRunForAgent(db, existing.companyId, existing.assigneeAgentId, existing.id);
         const refusal = museCloseRefusal(updateFields.status, openMuse);
         if (refusal) throw refusal;
       }

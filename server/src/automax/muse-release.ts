@@ -42,20 +42,33 @@ export function museCloseRefusal(status: string, open: { runId: string } | null)
   );
 }
 
-/** The open Muse run for an agent, if any: a running muse_external run or a live Muse assignment. */
-export async function openMuseRunForAgent(db: Db, companyId: string, agentId: string): Promise<{ runId: string } | null> {
-  const [run] = await db.select({ id: heartbeatRuns.id }).from(heartbeatRuns).where(and(
+/**
+ * The open Muse run for an agent, if any: a running muse_external run or a live Muse assignment. With `issueId`, only
+ * a run on that task counts (AUT-770: closing task T1 must not refuse because an unrelated task T2 has a Muse run).
+ * A run whose task id is unknown counts, so the guard fails closed.
+ */
+export async function openMuseRunForAgent(db: Db, companyId: string, agentId: string, issueId?: string): Promise<{ runId: string } | null> {
+  const onTask = (snapshot: unknown) => {
+    const id = snapshot && typeof snapshot === "object" ? (snapshot as { issueId?: unknown }).issueId : undefined;
+    return !issueId || typeof id !== "string" || id === issueId;
+  };
+  const runs = await db.select({ id: heartbeatRuns.id, contextSnapshot: heartbeatRuns.contextSnapshot }).from(heartbeatRuns).where(and(
     eq(heartbeatRuns.companyId, companyId), eq(heartbeatRuns.agentId, agentId),
     eq(heartbeatRuns.status, "running"), eq(heartbeatRuns.driverKind, "muse_external"),
   ));
+  const run = runs.find(r => onTask(r.contextSnapshot));
   if (run) return { runId: run.id };
-  const [assignment] = await db.select({ runId: museRunnerAssignments.runId }).from(museRunnerAssignments).where(and(
-    eq(museRunnerAssignments.companyId, companyId), eq(museRunnerAssignments.agentId, agentId),
-    or(
-      inArray(museRunnerAssignments.status, ["claimed", "accepted"]),
-      // An expired offer has no authority left (muse.ts refuses it), and nothing sweeps it to a final state.
-      and(eq(museRunnerAssignments.status, "offered"), gt(museRunnerAssignments.expiresAt, new Date())),
-    ),
-  ));
+  const assignments = await db.select({ runId: museRunnerAssignments.runId, contextSnapshot: heartbeatRuns.contextSnapshot })
+    .from(museRunnerAssignments)
+    .innerJoin(heartbeatRuns, eq(heartbeatRuns.id, museRunnerAssignments.runId))
+    .where(and(
+      eq(museRunnerAssignments.companyId, companyId), eq(museRunnerAssignments.agentId, agentId),
+      or(
+        inArray(museRunnerAssignments.status, ["claimed", "accepted"]),
+        // An expired offer has no authority left (muse.ts refuses it), and nothing sweeps it to a final state.
+        and(eq(museRunnerAssignments.status, "offered"), gt(museRunnerAssignments.expiresAt, new Date())),
+      ),
+    ));
+  const assignment = assignments.find(a => onTask(a.contextSnapshot));
   return assignment ? { runId: assignment.runId } : null;
 }

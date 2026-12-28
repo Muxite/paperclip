@@ -265,8 +265,8 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
         const current=unfinished.map(o=>o.id);
         if(!sameOperationSet(input.operationIds,current))throw conflict("The unfinished operations changed since you read them. Refresh and confirm the current list.",{code:"muse_unfinished_operations_changed",operationIds:current});
         const openHolds=await tx.select({id:holds.id,stopBoundary:holds.stopBoundary,nativeEffectsUnknown:holds.nativeEffectsUnknown,operatorAttestedAt:holds.operatorAttestedAt}).from(holds).where(and(eq(holds.companyId,companyId),eq(holds.agentId,agentId),eq(holds.provider,"muse"),isNull(holds.releasedAt)));
-        // A hold that recorded a stop boundary keeps its unknown native effects until the worker stop is attested; this release must not clear them.
-        if(openHolds.some(h=>h.stopBoundary&&(h.nativeEffectsUnknown||!h.operatorAttestedAt)))throw conflict("A Muse stop with unknown native effects is open. Attest the worker stop first; releasing cannot clear it.",{code:"muse_stop_attestation_required"});
+        // A hold with a stop boundary is released only after the worker stop is attested. Attesting keeps nativeEffectsUnknown set on purpose, so the confirmed release is what clears it (refusing on it would lock the hold forever).
+        if(openHolds.some(h=>h.stopBoundary&&!h.operatorAttestedAt))throw conflict("A Muse stop with unknown native effects is open. Attest the worker stop first; releasing cannot clear it.",{code:"muse_stop_attestation_required"});
         const at=new Date();
         for(const o of unfinished)await tx.update(operations).set({status:"operator_released",outcome:{status:"operator_released",releasedBy:operatorId,releasedAt:at.toISOString(),previousStatus:o.status},updatedAt:at}).where(eq(operations.id,o.id));
         const released=await tx.update(holds).set({workerUnknown:false,nativeEffectsUnknown:false,operatorAttestedAt:at,releasedAt:at,updatedAt:at}).where(and(eq(holds.companyId,companyId),eq(holds.agentId,agentId),eq(holds.provider,"muse"),isNull(holds.releasedAt))).returning({id:holds.id});
