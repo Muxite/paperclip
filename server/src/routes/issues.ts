@@ -15417,6 +15417,16 @@ export function issueRoutes(
         }
       }
 
+      // AUT-770: closing a task whose Muse run is still open would cancel that run and lock Muse out of all new work. Refuse before any stop or reassignment runs, and name the run.
+      if (
+        typeof updateFields.status === "string" && updateFields.status !== existing.status &&
+        isClosedIssueStatus(updateFields.status) && existing.assigneeAgentId
+      ) {
+        const openMuse = await openMuseRunForAgent(db, existing.companyId, existing.assigneeAgentId);
+        const refusal = museCloseRefusal(updateFields.status, openMuse);
+        if (refusal) throw refusal;
+      }
+
       // Only this request may finish a mutation that intentionally stops its
       // own run (for example handing work to a signoff reviewer).
       const issueMutationStopId = randomUUID();
@@ -15535,12 +15545,6 @@ export function issueRoutes(
         typeof updateFields.status === "string" &&
         updateFields.status !== existing.status &&
         isClosedIssueStatus(updateFields.status);
-      // AUT-770: closing a task whose Muse run is still open would cancel that run and lock Muse out of all new work. Refuse, and name the run.
-      if (terminalizingIssue && existing.assigneeAgentId) {
-        const openMuse = await openMuseRunForAgent(db, existing.companyId, existing.assigneeAgentId);
-        const refusal = museCloseRefusal(updateFields.status as string, openMuse);
-        if (refusal) throw refusal;
-      }
       if (
         req.actor.source !== "mcp_oauth" && !assigneeWillChange &&
         terminalizingIssue &&
