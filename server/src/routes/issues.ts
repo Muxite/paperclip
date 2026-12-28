@@ -19,6 +19,7 @@ import { ISSUE_SUMMARIES_MAX_IDS, issueChatBootstrapQuerySchema, issueSummariesQ
 import { readIssueChatBootstrapItems } from "../services/issue-chat-bootstrap.js";
 import { registerIssueDocumentBatchRoute } from "./issue-document-batch.js";
 import { registerAxIssueSummariesRoute } from "../automax/issue-summaries.js"; // automax patch
+import { activeAgentIn, assertOwnerAskMoveAllowed, HAND_OVER_LABEL, isOwnerAskNow, OWNER_ASK_LABEL, ownerAskConflict, ownerAskLabels, ownerAskRefusalText, ownerAskReleaseBody, ownerAskReleaseRefusal, rerouteLabelIds } from "../automax/owner-ask-lock.js"; // automax patch (AUT-844)
 import { issueRunPresenceService } from "../services/issue-run-presence.js";
 import { activityService } from "../services/activity.js";
 import { listIssueNavigationState, listIssueSummaries } from "../services/issue-summaries.js";
@@ -92,6 +93,8 @@ import {
   documents,
   executionWorkspaces,
   heartbeatRuns,
+  issues,
+  labels,
   issueApprovals,
   issueAccessGrants,
   issueComments,
@@ -9273,6 +9276,10 @@ export function issueRoutes(
       "Label not found",
     );
     if (!existing) return;
+    // automax patch (AUT-844): the owner-ask label is the mark of every ask for the owner; deleting it would unlock them all.
+    if (req.actor.type === "agent" && existing.name === OWNER_ASK_LABEL) {
+      throw conflict("owner-ask is the owner's label; agents may not delete it (AUT-844)");
+    }
     const removed = await svc.deleteLabel(labelId);
     if (!removed) {
       res.status(404).json({ error: "Label not found" });
@@ -14621,6 +14628,8 @@ export function issueRoutes(
       );
       if (!existing) return;
       if (!(await assertIssueReadAllowed(req, res, existing))) return;
+      // automax patch (AUT-844): checked before a run is stopped for this change.
+      await assertOwnerAskMoveAllowed(db, existing, req.body, req.actor.type === "agent");
       const nativeStageApproval = await assertNativeRunKeepsOwnExecutionLock(req, existing, req.body.status, { allowStageApproval: true });
       if (req.body.expectedStatusVersion !== undefined && (
         existing.statusVersion !== req.body.expectedStatusVersion || existing.status !== "backlog"
@@ -14960,7 +14969,10 @@ export function issueRoutes(
           actorType: actor.actorType,
           actorId: actor.actorId,
         });
+      // automax patch (AUT-844): an agent's comment on an open ask for the owner posts, but does not move it.
+      const ownerAskCommentLocked = actor.actorType === "agent" && await isOwnerAskNow(db, existing);
       const effectiveMoveToTodoRequested =
+        !ownerAskCommentLocked &&
         !assigneeSelfCommentOnTerminal &&
         !(isBlocked && !!commentBody && (await getExecutionBlocker(db, existing.companyId, existing.id))?.workspaceRepairRequired) &&
         (explicitMoveToTodoRequested ||
@@ -17092,6 +17104,8 @@ export function issueRoutes(
     );
     if (!existing) return;
     if (!(await assertAgentIssueMutationAllowed(req, res, existing))) return;
+    // automax patch (AUT-844): deleting an open ask for the owner removes the owner's question; only the owner may.
+    if (req.actor.type === "agent" && await isOwnerAskNow(db, existing)) throw ownerAskConflict(ownerAskRefusalText(existing.identifier));
     const attachments = await svc.listAttachments(id);
 
     const issue = await svc.remove(id, req.actor.type === "agent" ? req.actor.agentId : null);
@@ -17157,6 +17171,8 @@ export function issueRoutes(
         "Issue not found",
       );
       if (!issue) return;
+      // automax patch (AUT-844): an agent may not take an open ask for the owner.
+      await assertOwnerAskMoveAllowed(db, issue, { assigneeAgentId: req.body.agentId }, req.actor.type === "agent");
 
       if (issue.projectId) {
         const project = await projectsSvc.getById(issue.projectId);
@@ -17300,6 +17316,62 @@ export function issueRoutes(
     },
   );
 
+  // automax patch (AUT-844): the only agent move on an ask for the owner: withdraw or reroute (scripts/ask-owner).
+  router.post("/issues/:id/owner-ask/release", validate(ownerAskReleaseBody), async (req, res) => {
+    const id = req.params.id as string;
+    const issue = await getAccessibleResource(req, res, svc.getById(id), "Issue not found");
+    if (!issue) return;
+    if (!(await assertIssueReadAllowed(req, res, issue))) return;
+    const body = req.body as { action: "withdraw" | "reroute"; reason: string; toAgentId?: string; handOverLabelId?: string; note?: string };
+    const labelRefs = await ownerAskLabels(db, issue.id);
+    const refusal = ownerAskReleaseRefusal(issue, labelRefs, body);
+    if (refusal) throw conflict(refusal, { code: "owner_ask_release_refused" });
+    if (body.action === "reroute") {
+      if (!(await activeAgentIn(db, issue.companyId, body.toAgentId!))) throw conflict("toAgentId is not an active agent of this company");
+      if (body.handOverLabelId) {
+        const [hand] = await db.select({ id: labels.id }).from(labels)
+          .where(and(eq(labels.id, body.handOverLabelId), eq(labels.companyId, issue.companyId), eq(labels.name, HAND_OVER_LABEL)));
+        if (!hand) throw conflict(`handOverLabelId is not the ${HAND_OVER_LABEL} label of this company`);
+      }
+    }
+    const agentId = req.actor.type === "agent" ? req.actor.agentId : null;
+    const runId = req.actor.type === "agent" ? (req.actor.runId ?? null) : null;
+    const userId = req.actor.type === "user" ? (req.actor.userId ?? null) : null;
+    const move = body.action === "withdraw"
+      ? { status: "cancelled" }
+      : { status: "todo", assigneeUserId: null, assigneeAgentId: body.toAgentId!,
+          labelIds: rerouteLabelIds(labelRefs, body.handOverLabelId) };
+    // The refusal is read again under the row lock, so an answer that lands meanwhile is never cancelled.
+    const postCommitPublications: ActivityPublication[] = [];
+    const postCommitActions: IssuePostCommitAction[] = [];
+    const updated = await db.transaction(async (tx) => {
+      const [fresh] = await tx.select().from(issues).where(eq(issues.id, id)).for("update");
+      const late = fresh ? ownerAskReleaseRefusal(fresh, await ownerAskLabels(tx, id), body) : "Issue not found";
+      if (late) throw conflict(late, { code: "owner_ask_release_refused" });
+      return svc.update(id, { ...move, actorAgentId: agentId, actorRunId: runId, actorUserId: userId },
+        tx, postCommitPublications, postCommitActions, { ownerAskRelease: true });
+    });
+    // Published and flushed after the commit, as the PATCH route does for a terminal status.
+    for (const publication of postCommitPublications) publishActivity(publication);
+    await flushIssuePostCommitActions(postCommitActions);
+    const note = body.action === "withdraw"
+      ? `Withdrawn, not answered: ${body.reason}\n\nThe owner has not said yes to anything here.`
+      : (body.note ?? `This is a routine step (${body.reason}), so it moves from the owner to an agent.`);
+    await svc.addComment(issue.id, note, { agentId: agentId ?? undefined, userId: userId ?? undefined, runId });
+    await logActivity(db, {
+      companyId: issue.companyId,
+      actorType: agentId ? "agent" : "user",
+      actorId: agentId ?? userId ?? "unknown",
+      action: "issue.owner_ask_released",
+      entityType: "issue",
+      entityId: issue.id,
+      agentId,
+      runId,
+      details: { action: body.action, reason: body.reason, toAgentId: body.toAgentId ?? null },
+    });
+    res.json(updated);
+  });
+
   router.post("/issues/:id/release", async (req, res) => {
     const id = req.params.id as string;
     const existing = await getAccessibleResource(
@@ -17310,6 +17382,8 @@ export function issueRoutes(
     );
     if (!existing) return;
     if (!(await assertAgentIssueMutationAllowed(req, res, existing))) return;
+    // automax patch (AUT-844): releasing can move an ask's status (in_progress -> todo); an ask for the owner is not an agent's to release.
+    if (req.actor.type === "agent" && await isOwnerAskNow(db, existing)) throw ownerAskConflict(ownerAskRefusalText(existing.identifier));
     const actorRunId = requireAgentRunId(req, res);
     if (req.actor.type === "agent" && !actorRunId) return;
 
@@ -19557,7 +19631,10 @@ export function issueRoutes(
           actorType: actor.actorType,
           actorId: actor.actorId,
         });
+      // automax patch (AUT-844): an agent's comment on an open ask for the owner posts, but does not move it.
+      const ownerAskCommentLocked = actor.actorType === "agent" && await isOwnerAskNow(db, issue);
       const effectiveMoveToTodoRequested =
+        !ownerAskCommentLocked &&
         !assigneeSelfCommentOnTerminal &&
         !(isBlocked && (await getExecutionBlocker(db, issue.companyId, issue.id))?.workspaceRepairRequired) &&
         (explicitMoveToTodoRequested ||
@@ -19762,6 +19839,7 @@ export function issueRoutes(
         currentIssue.executionPolicy ?? null,
       );
       const shouldAutoApproveReviewComment =
+        !ownerAskCommentLocked &&
         currentIssue.status === "in_review" &&
         currentExecutionState?.status === "pending" &&
         actorMatchesExecutionParticipant(

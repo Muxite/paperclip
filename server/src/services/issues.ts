@@ -175,6 +175,7 @@ import {
   normalizeIssueIdentifier as normalizeIssueReferenceIdentifier,
 } from "@paperclipai/shared";
 import { conflict, forbidden, HttpError, notFound, unprocessable } from "../errors.js";
+import { assertOwnerAskMoveAllowed } from "../automax/owner-ask-lock.js"; // automax patch (AUT-844)
 import { isForeignKeyViolation } from "../db-errors.js";
 import { logger } from "../middleware/logger.js";
 import { parseObject } from "../adapters/utils.js";
@@ -11672,7 +11673,7 @@ export function issueService(db: Db) {
       dbOrTx: any = db,
       postCommitActivityPublications?: ActivityPublication[],
       postCommitActions?: IssuePostCommitAction[],
-      options: { bindRuntimeSharedWorkspace?: boolean } = {},
+      options: { bindRuntimeSharedWorkspace?: boolean; ownerAskRelease?: boolean } = {},
     ) => {
       const ownedActivityPublications: ActivityPublication[] = [];
       const activityPublications =
@@ -11695,6 +11696,10 @@ export function issueService(db: Db) {
         .where(idPredicate)
         .then((rows: Array<typeof issues.$inferSelect>) => rows[0] ?? null);
       if (!existing) return null;
+      // automax patch (AUT-844): an agent may not move an open ask for the owner. The release route passes ownerAskRelease.
+      if (data.actorAgentId && !options.ownerAskRelease) {
+        await assertOwnerAskMoveAllowed(dbOrTx, existing, data, true);
+      }
       let parentAdjustment: IssueParentAdjustment | null = null;
       // A move placed beside its requested parent still inherits that parent's privacy.
       let privacySourceParentId: string | null = null;
