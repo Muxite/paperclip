@@ -108,6 +108,15 @@ describe("personal Muse control plane",()=>{
       expect((await db.select().from(bindings).where(eq(bindings.id, binding.id)))[0].revokedAt).not.toBeNull();
     } finally { unsubscribe(); await detach?.(); }
   });
+  it("gives Muse half an hour to accept, and never past the end of the authority", async () => {
+    const f = await fixture(), before = Date.now();
+    const ref = await f.broker.snapshot(f.company.id, f.agent.id, f.binding.id);
+    expect(ref.acceptByUnixMs - before).toBeGreaterThanOrEqual(30 * 60_000);
+    expect(ref.acceptByUnixMs - before).toBeLessThan(31 * 60_000);
+    await db.update(bindings).set({ qualificationId: randomUUID(), qualificationExpiresAt: new Date(Date.now() + 5 * 60_000) }).where(eq(bindings.id, f.binding.id));
+    const short = await f.broker.snapshot(f.company.id, f.agent.id, f.binding.id);
+    expect(short.acceptByUnixMs).toBeLessThan(short.expiresAtUnixMs);
+  });
   it("permits a paused handoff recipient authority read while retaining connection revocation checks", async () => {
     const f = await oauthFixture(true);
     const ref = { companyId: f.company.id, agentId: f.agent.id, bindingId: f.binding.id, bindingGeneration: f.binding.generation };

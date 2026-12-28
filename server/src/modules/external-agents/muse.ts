@@ -33,6 +33,7 @@ import type { MuseReleaseUnfinishedInput, MuseUnfinishedOperation } from "@paper
 
 type Heartbeat = Pick<ReturnType<typeof heartbeatService>,"wakeup"|"cancelRun">;
 type Execution = {binding:{companyId:string;agentId:string;runId:string};provider:{binding:MuseBindingSnapshot}};
+export const MUSE_ACCEPT_WINDOW_MS=30*60_000;
 const iso=(value:Date|null)=>value?.toISOString()??null;
 const instances=new WeakMap<Db,ReturnType<typeof createMuseBroker>>();
 const heartbeatContexts=new WeakMap<Db,Heartbeat>();
@@ -218,7 +219,9 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
       if(b.qualificationExpiresAt&&b.qualificationExpiresAt<=new Date()){await broker.endQualification({companyId,agentId,bindingId,qualificationId:b.qualificationId!,operatorId:b.operatorId});throw conflict("Qualification deadline elapsed.");}
       await assertMuseCurrentAuthority(db,b);
       if((await inspectMuseConnectionCredential(db,b,b.grantId?connectionResource():undefined)).state!=="active")throw forbidden("Muse credentials expired or were revoked. Reconnect Muse before dispatching work.");
-      return {companyId,agentId,bindingId,bindingGeneration:b.generation,acceptByUnixMs:Date.now()+10*60_000,expiresAtUnixMs:Math.min(Date.now()+2*60*60_000,b.qualificationExpiresAt?.getTime()??Infinity)};
+      const now=Date.now(),expiresAtUnixMs=Math.min(now+2*60*60_000,b.qualificationExpiresAt?.getTime()??Infinity);
+      // Muse takes 3 to 7 minutes to accept, and missed a 10-minute limit while connected (AUT-762). An expired offer needs a person.
+      return {companyId,agentId,bindingId,bindingGeneration:b.generation,acceptByUnixMs:Math.min(now+MUSE_ACCEPT_WINDOW_MS,expiresAtUnixMs-60_000),expiresAtUnixMs};
     },
     async verify(companyId:string,agentId:string,input:{bindingId:string;generation:number;expectedRevision:number},operatorId?:string) {
       if(!await identity.enabled())throw forbidden("Muse is disabled.");
