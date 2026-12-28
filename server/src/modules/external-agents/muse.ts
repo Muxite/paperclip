@@ -2,7 +2,7 @@ import { budgetServiceInTransaction } from "../../services/budgets.js";
 import { pendingMuseTerminalAssignmentCondition } from "./muse-terminal-settlement.js";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "../../services/delivery-work-notifications.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { agents, companies, projects, activityLog, heartbeatRuns, issues, issueComments, issueDocuments, documents, nativeRunFinalizations, agentWakeupRequests,
   museAgentBindings as bindings, museCredentials as credentials, museRunnerAssignments as assignments, museRunnerOperations as operations,
@@ -258,7 +258,8 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
       return db.transaction(tx=>withExternalAdmissionGuard(tx,companyId,agentId,async()=>{
         const [b]=await tx.select().from(bindings).where(and(eq(bindings.companyId,companyId),eq(bindings.agentId,agentId))).orderBy(desc(bindings.generation)).limit(1).for("update");
         if(!b||b.revision!==input.expectedRevision)throw conflict("Muse connection changed. Refresh before releasing.");
-        const [live]=await tx.select({id:assignments.id}).from(assignments).where(and(eq(assignments.companyId,companyId),eq(assignments.agentId,agentId),inArray(assignments.status,["offered","claimed","accepted"]),gt(assignments.expiresAt,new Date()))).limit(1);
+        // An expired offer has no authority and nothing sweeps it. Claimed or accepted work stays live until it ends, whatever its expiry.
+        const [live]=await tx.select({id:assignments.id}).from(assignments).where(and(eq(assignments.companyId,companyId),eq(assignments.agentId,agentId),or(inArray(assignments.status,["claimed","accepted"]),and(eq(assignments.status,"offered"),gt(assignments.expiresAt,new Date()))))).limit(1);
         if(live)throw conflict("A Muse assignment is still live for this worker. Wait for it to end before releasing.",{code:"muse_assignment_live"});
         const unfinished=await tx.select({id:operations.id,assignmentId:operations.assignmentId,command:operations.command,status:operations.status,createdAt:operations.createdAt}).from(operations).innerJoin(assignments,eq(assignments.id,operations.assignmentId)).where(and(eq(assignments.companyId,companyId),eq(assignments.agentId,agentId),inArray(operations.status,["unknown","dispatched","pending"]))).for("update");
         const current=unfinished.map(o=>o.id);
