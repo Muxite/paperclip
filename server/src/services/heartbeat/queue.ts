@@ -170,6 +170,8 @@ import {
 } from "../issue-rewake-throttle.js";
 import { logActivity, publishActivity, type ActivityPublication } from "../activity-log.js";
 import { noteExternalAdmissionHeld } from "../../automax/admission-held.js";
+import { automaxMaxLocalRuns } from "../../automax/host-run-cap.js"; // automax patch (AUT-755)
+import { automaxSlotOrder, offerFreeSlotInUrgencyOrder, offerSlotInOrder } from "../../automax/slot-order.js"; // automax patch (AUT-755)
 import {
   ISSUE_BLOCKERS_RESOLVED_WAKE_REASON,
   isDependencyResolvedWakePayload,
@@ -2395,6 +2397,15 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
         ),
       );
 
+    // automax (AUT-755): under the host cap the agents are tried most urgent first, not in query order.
+    if (automaxMaxLocalRuns()) {
+      const ordered = await automaxSlotOrder(db, { companyId: scope?.companyId, cutoff,
+        listDependencyReadiness: (companyId, issueIds) => issuesSvc.listDependencyReadiness(companyId, issueIds) });
+      await offerSlotInOrder(ordered, { emptyValue: [],
+        dispatch: (agentId) => requestQueuedDispatch(agentId, { attachSetupRequest: true, retryRefused: true,
+          continuesChain: false, triedRunIds: new Set() }) });
+      return;
+    }
     const agentIds = [...new Set(queuedRuns.map((r) => r.agentId))];
     for (const agentId of agentIds) {
       await startNextQueuedRunForAgent(agentId, true, true);
@@ -2561,7 +2572,22 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
     };
   }
 
-  function startNextQueuedRunForAgent(agentId: string, attachSetupRequest = false, retryRefused = false) {
+  async function startNextQueuedRunForAgent(agentId: string, attachSetupRequest = false, retryRefused = false) {
+    // automax (AUT-755): under the host cap a free slot goes to the most urgent agent, this run's own agent not first.
+    if (automaxMaxLocalRuns()) {
+      // The same gates the dispatch pass applies before it reads anything.
+      const refreshing = refreshRunAdmission();
+      if (refreshing) await refreshing;
+      if (isRunAdmissionClosed() || (await getSchedulingSuppression()).suppressed) return [];
+      return offerFreeSlotInUrgencyOrder(db, {
+        ownAgentId: agentId,
+        cutoff: await getWorktreeExecutionCutoff(),
+        listDependencyReadiness: (companyId, issueIds) => issuesSvc.listDependencyReadiness(companyId, issueIds),
+        dispatch: (id) => requestQueuedDispatch(id, { attachSetupRequest: id === agentId && attachSetupRequest, retryRefused,
+          continuesChain: false, triedRunIds: new Set() }),
+        emptyValue: [],
+      });
+    }
     return requestQueuedDispatch(agentId, { attachSetupRequest, retryRefused, continuesChain: false, triedRunIds: new Set() });
   }
 
