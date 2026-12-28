@@ -12,9 +12,12 @@ import { heartbeatRuns, type Db } from "@paperclipai/db";
 // - Breaking (the streak ends before the window fills): succeeded, a failure with a different error or
 //   no error code, and timed_out / interrupted.
 // - The window is the newest SAME_FAILURE_STOP_RUNS counted-or-breaking runs. Five counted runs in a row stop the loop.
-// Reset rule: only a succeeded run or a different error resets the count. There is no time bound: a quiet gap
-// must not let a credit-refused task restart five more times. A blocked task stays blocked; this check
-// only gates automatic restores and transient retries, so a manual wake still runs.
+// Reset rule: any counted-or-breaking run that is not a counted failure ends the streak: a succeeded run,
+// timed_out, interrupted, a failure with no error code, or a failure with a different error text. Nothing else
+// resets it. There is no time bound: a quiet gap must not let a credit-refused task restart five more times.
+// A blocked task stays blocked; this check gates automatic restores and transient retries only, so a manual wake still runs.
+// Known gap (not changed here): a cycle made only of neutral runs (cancelled provider waits, scheduled retries)
+// never fills the window. The restore path defers provider-quota lockouts before this check; nothing else covers it.
 export const SAME_FAILURE_STOP_RUNS = 5;
 
 export const NEUTRAL_RUN_STATUSES = ["cancelled", "queued", "running", "scheduled_retry"] as const;

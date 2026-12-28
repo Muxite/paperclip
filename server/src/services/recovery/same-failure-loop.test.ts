@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agents, companies, createDb, heartbeatRuns, issues, type Db } from "@paperclipai/db";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { classifyAutomaticRunOutcome, type AutomaticRunOutcomeRules } from "./automatic-run-brake.js";
+import { transientRetryWithinTaskCap } from "./task-automatic-attempts.js";
 import { SAME_FAILURE_STOP_RUNS, sameFailureLoop, sameFailureLoopForIssue, type SameFailureRun } from "./same-failure-loop.js";
 
 const CREDITS = "Your workspace is out of credits. Ask your workspace owner to refill in order to continue.";
@@ -84,12 +85,9 @@ describe("quota refusals count as failed before starting in the brake", () => {
     expect(classifyAutomaticRunOutcome(facts("Adapter crashed mid-run"), rules)).toBe("healthy");
   });
 
-  it("a usage-limit text after provider work started is a real failure, not a refusal", () => {
-    expect(classifyAutomaticRunOutcome({ ...facts("You have hit your usage limit"), providerWorkStarted: "true" }, rules)).toBe("healthy");
-  });
-
-  it("a quota text on a run that produced output is a real failure, not a refusal", () => {
-    expect(classifyAutomaticRunOutcome({ ...facts(CREDITS), hasOutput: true }, rules)).toBe("healthy");
+  it("a usage-limit or quota-exceeded text is a normal failure: the brake only counts the credits refusal", () => {
+    expect(classifyAutomaticRunOutcome(facts("You have hit your usage limit"), rules)).toBe("healthy");
+    expect(classifyAutomaticRunOutcome(facts("quota exceeded for this key"), rules)).toBe("healthy");
   });
 });
 
@@ -164,6 +162,11 @@ describeEmbeddedPostgres("sameFailureLoopForIssue (DB path)", () => {
         createdAt: new Date(base - (i + 1) * 1000), finishedAt: new Date(base - (i + 1) * 1000) })),
     ]);
     expect(await sameFailureLoopForIssue(db, otherCompany, freshIssue)).toBeNull();
+  });
+
+  it("transient retry is refused for AUT-409's shape and allowed for a task with no history", async () => {
+    expect(await transientRetryWithinTaskCap(db, companyId, issueId, new Date(base))).toBe(false);
+    expect(await transientRetryWithinTaskCap(db, companyId, randomUUID(), new Date(base))).toBe(true);
   });
 
   it("does not count runs of another issue", async () => {

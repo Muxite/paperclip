@@ -3,6 +3,7 @@ import { activityLog, heartbeatRuns, type Db } from "@paperclipai/db";
 import { ASSIGNED_WORK_CONTINUED_ACTION, AUTOMATIC_RETRY_REASONS, SCHEDULER_TRANSIENT_RETRY_REASON, freshContinuationTimes, startedOrPendingAutomaticRetry } from "./continuation-ledger.js";
 import { CONTINUATION_CAP, CONTINUATION_CAP_WINDOW_MS } from "./assigned-work-invariant.js";
 import { sameFailureLoopForIssue } from "./same-failure-loop.js"; // automax patch (AUT-491)
+import { persistActivity } from "../activity-log.js"; // automax patch (AUT-491)
 
 export { ASSIGNED_WORK_CONTINUED_ACTION, SCHEDULER_TRANSIENT_RETRY_REASON };
 export const PAUSED_FOR_AUTOMATIC_WORK = "pausedForAutomaticWork";
@@ -33,7 +34,14 @@ export async function taskAutomaticAttempts(db: Db, companyId: string, issueId: 
 }
 
 export async function transientRetryWithinTaskCap(db: Db, companyId: string, issueId: string, at: Date) {
-  if (await sameFailureLoopForIssue(db, companyId, issueId)) return false; // automax patch (AUT-491): same failure 5x in a row
+  const loop = await sameFailureLoopForIssue(db, companyId, issueId); // automax patch (AUT-491): same failure 5x in a row
+  if (loop) {
+    // Silent otherwise: the retry is refused with no record. The activity feed carries the reason.
+    await persistActivity(db, { companyId, actorType: "system", actorId: "same-failure-loop", action: "issue.updated",
+      entityType: "issue", entityId: issueId, issueId,
+      details: { reason: "same_failure_loop", errorCode: loop.errorCode, note: "transient retry refused" } });
+    return false;
+  }
   const attempts = await taskAutomaticAttempts(db, companyId, issueId, at);
   return attempts.continuations.length === 0 || attempts.started.length < CONTINUATION_CAP;
 }
