@@ -2,6 +2,7 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getTableName } from "drizzle-orm";
 import { hoistModuleGraph } from "./helpers/hoist-module-graph.js";
 
 const issueId = "11111111-1111-4111-8111-111111111111";
@@ -167,17 +168,20 @@ function makeIssue(status = "in_progress") {
   };
 }
 
-// The stub db answers the open-run lookup from openRows. Any other select resolves empty.
+// The stub db answers the open-Muse-run lookups from openRows. Every other select resolves empty.
 function stubDb() {
-  const select = () => ({
-    from: () => ({
-      where: () => ({
-        limit: async () => openRows.rows,
-        orderBy: async () => [],
-        then: (onFulfilled: (rows: unknown[]) => unknown, onRejected?: (reason: unknown) => unknown) =>
-          Promise.resolve([]).then(onFulfilled, onRejected),
-      }),
-    }),
+  const rowsResult = (rows: unknown[]) => Object.assign(Promise.resolve(rows), {
+    limit: () => Promise.resolve(rows),
+    orderBy: () => Promise.resolve(rows),
+    for: () => Promise.resolve(rows),
+  });
+  const select = (selection: Record<string, unknown> = {}) => ({
+    from: (table: unknown) => {
+      const name = getTableName(table as never);
+      const museLookup = name === "muse_runner_assignments"
+        || (name === "heartbeat_runs" && Object.keys(selection).join() === "id");
+      return { where: () => rowsResult(museLookup ? openRows.rows : []) };
+    },
   });
   return {
     select,

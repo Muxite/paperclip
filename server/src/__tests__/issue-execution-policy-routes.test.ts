@@ -54,8 +54,8 @@ const mockDbSelectWhere = vi.hoisted(() => vi.fn(() => ({
       permissions: null,
     }]).then(onFulfilled, onRejected),
 })));
-const mockDbSelectFrom = vi.hoisted(() => vi.fn((_table: unknown): { where: (...args: never[]) => unknown } => ({ where: mockDbSelectWhere })));
-const mockDbSelect = vi.hoisted(() => vi.fn(() => ({ from: mockDbSelectFrom })));
+const mockDbSelectFrom = vi.hoisted(() => vi.fn((_table: unknown, _selection?: Record<string, unknown>): { where: (...args: never[]) => unknown } => ({ where: mockDbSelectWhere })));
+const mockDbSelect = vi.hoisted(() => vi.fn((_selection?: Record<string, unknown>) => ({ from: mockDbSelectFrom })));
 const mockDb = vi.hoisted(() => ({
   select: mockDbSelect,
   transaction: vi.fn(async (callback: (tx: { select: typeof mockDbSelect }) => Promise<unknown>) =>
@@ -223,9 +223,15 @@ describe("issue execution policy routes", () => {
     mockIssueThreadInteractionService.listForIssue.mockResolvedValue([]);
     mockIssueThreadInteractionService.expireRequestConfirmationsSupersededByComment.mockResolvedValue([]);
     mockIssueApprovalService.listApprovalsForIssue.mockResolvedValue([]);
-    mockDbSelect.mockImplementation(() => ({ from: mockDbSelectFrom }));
-    mockDbSelectFrom.mockImplementation((table) => {
+    mockDbSelect.mockImplementation((selection?: Record<string, unknown>) => ({
+      from: (table: unknown) => mockDbSelectFrom(table, selection),
+    }));
+    mockDbSelectFrom.mockImplementation((table, selection) => {
       const name = getTableName(table as Parameters<typeof getTableName>[0]);
+      // AUT-770: the open-Muse-run lookup must see no Muse run here; the generic fallback would invent one.
+      const museLookup = name === "muse_runner_assignments"
+        || (name === "heartbeat_runs" && Object.keys(selection ?? {}).join() === "id");
+      if (museLookup) return { where: async () => [] };
       if (name !== "issues" && name !== "agents") return { where: mockDbSelectWhere };
       return { where: (condition: SQL) => {
         const ids = [...new Set(new PgDialect().sqlToQuery(condition).params

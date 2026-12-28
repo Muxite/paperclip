@@ -47,11 +47,11 @@ export async function openMuseRunForAgent(db: Db, companyId: string, agentId: st
   const [run] = await db.select({ id: heartbeatRuns.id }).from(heartbeatRuns).where(and(
     eq(heartbeatRuns.companyId, companyId), eq(heartbeatRuns.agentId, agentId),
     eq(heartbeatRuns.status, "running"), eq(heartbeatRuns.driverKind, "muse_external"),
-  )).limit(1);
+  ));
   if (run) return { runId: run.id };
   const [assignment] = await db.select({ runId: museRunnerAssignments.runId }).from(museRunnerAssignments).where(and(
     eq(museRunnerAssignments.companyId, companyId), eq(museRunnerAssignments.agentId, agentId),
     inArray(museRunnerAssignments.status, ["offered", "claimed", "accepted"]),
-  )).limit(1);
+  ));
   return assignment ? { runId: assignment.runId } : null;
 }

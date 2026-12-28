@@ -160,9 +160,15 @@ describe("issue telemetry routes", () => {
       ...makeIssue("todo"),
       ...patch,
     }));
-    mockDbSelect.mockImplementation(() => ({ from: mockDbSelectFrom }));
-    mockDbSelectFrom.mockImplementation((table: Parameters<typeof getTableName>[0]) => {
-      const rows = getTableName(table) === "issues" ? [makeIssue("todo")]
+    mockDbSelect.mockImplementation((selection: Record<string, unknown> = {}) => ({
+      from: (table: Parameters<typeof getTableName>[0]) => mockDbSelectFrom(table, selection),
+    }));
+    mockDbSelectFrom.mockImplementation((table: Parameters<typeof getTableName>[0], selection: Record<string, unknown> = {}) => {
+      // AUT-770: the open-Muse-run lookup must see no Muse run here.
+      const museLookup = getTableName(table) === "muse_runner_assignments"
+        || (getTableName(table) === "heartbeat_runs" && Object.keys(selection).join() === "id");
+      const rows = museLookup ? []
+        : getTableName(table) === "issues" ? [makeIssue("todo")]
         : getTableName(table) === "agents" ? [{ id: "agent-1", companyId: "company-1", permissions: null }]
         : [{
           id: "22222222-2222-4222-8222-222222222222",

@@ -593,7 +593,8 @@ describe("issue activity event routes", () => {
       transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({}),
       select: () => ({
         from: () => ({
-          where: () => ({
+          // Thenable so the open-Muse-run lookup awaits to no rows; orderBy keeps the handoff read.
+          where: () => Object.assign(Promise.resolve([]), {
             orderBy: async () => [handoffActivityRow],
           }),
         }),

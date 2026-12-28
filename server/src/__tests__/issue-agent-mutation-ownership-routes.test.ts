@@ -451,14 +451,14 @@ function createRunContextDb(
         }
         // AUT-770: the open-Muse-run lookup must see no Muse run here; the generic fallback would invent one.
         if (getTableName(table) === "muse_runner_assignments" || (getTableName(table) === "heartbeat_runs" && Object.keys(selection).join() === "id")) {
-          return { where: vi.fn(() => ({ limit: vi.fn(async () => []) })) };
+          return { where: vi.fn(() => Object.assign(Promise.resolve([]), { limit: vi.fn(async () => []), orderBy: vi.fn(async () => []), for: vi.fn(async () => []) })) };
         }
         if (getTableName(table) === "case_handoffs") return emptyCaseHandoffQuery();
         if (emptyWakeQueue && getTableName(table) === "agent_wakeup_requests") {
           return buildQuery({}, false, true);
         }
         if (getTableName(table) === "issue_thread_interactions") {
-          return { where: vi.fn(() => ({ limit: vi.fn(async () => []) })) };
+          return { where: vi.fn(() => Object.assign(Promise.resolve([]), { limit: vi.fn(async () => []), orderBy: vi.fn(async () => []), for: vi.fn(async () => []) })) };
         }
         if (getTableName(table) === "issues" && "conversationAgentId" in selection) {
           return buildQuery(selection, false, false, "issues");
@@ -3669,7 +3669,7 @@ describe("agent issue mutation checkout ownership", () => {
           from: vi.fn((table: Parameters<typeof getTableName>[0]) => {
             // AUT-770: the open-Muse-run lookup must see no Muse run here; the generic fallback would invent one.
             if (getTableName(table) === "muse_runner_assignments" || (getTableName(table) === "heartbeat_runs" && Object.keys(selection).join() === "id")) {
-              return { where: vi.fn(() => ({ limit: vi.fn(async () => []) })) };
+              return { where: vi.fn(() => Object.assign(Promise.resolve([]), { limit: vi.fn(async () => []), orderBy: vi.fn(async () => []), for: vi.fn(async () => []) })) };
             }
             if ((getTableName(table) === "issues" && "conversationAgentId" in selection)
               || (getTableName(table) === "agents" && Object.keys(selection).sort().join(",") === "companyId,id,permissions")) {
