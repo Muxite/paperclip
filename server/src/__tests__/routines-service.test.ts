@@ -3095,6 +3095,31 @@ describeEmbeddedPostgres("routine service live-execution coalescing", () => {
     expect((await db.select().from(issues).where(eq(issues.companyId, companyId))).filter((issue) => issue.originKind === "routine_execution")).toHaveLength(1);
   });
 
+  it("leaves a due routine untouched on a held standby copy, and a normal host then fires it once", async () => {
+    const heldEnv: Record<string, string | undefined> = { PAPERCLIP_IN_WORKTREE: "yes", PAPERCLIP_INSTANCE_ID: "worktree-routines-test", AUTOMAX_HOLD_WAKES: "1" };
+    const held = await seedFixture({ runtimeEnv: heldEnv });
+    const { trigger } = await held.svc.createTrigger(held.routine.id, { kind: "schedule", enabled: true, cronExpression: "0 0 * * *", timezone: "UTC" }, {});
+    await db.update(routineTriggers).set({ nextRunAt: new Date("2020-01-01T00:00:00.000Z") }).where(eq(routineTriggers.id, trigger.id));
+    const readTrigger = () => db.select().from(routineTriggers).where(eq(routineTriggers.id, trigger.id)).then((rows) => rows[0]);
+    const before = await readTrigger();
+
+    expect(await held.svc.tickScheduledTriggers(new Date())).toEqual({ triggered: 0 });
+    expect(await readTrigger()).toEqual(before);
+    expect(await db.select().from(routineRuns).where(eq(routineRuns.routineId, held.routine.id))).toHaveLength(0);
+
+    // Without AUTOMAX_HOLD_WAKES the copy suppresses and moves the time on, as before.
+    delete heldEnv.AUTOMAX_HOLD_WAKES;
+    expect(await held.svc.tickScheduledTriggers(new Date())).toEqual({ triggered: 0 });
+    expect(await db.select().from(routineRuns).where(eq(routineRuns.routineId, held.routine.id))).toHaveLength(1);
+    await db.update(routineTriggers).set({ nextRunAt: new Date("2020-01-01T00:00:00.000Z") }).where(eq(routineTriggers.id, trigger.id));
+    await db.delete(routineRuns).where(eq(routineRuns.routineId, held.routine.id));
+
+    // The main host (no worktree switch) finds it overdue and fires it once.
+    delete heldEnv.PAPERCLIP_IN_WORKTREE;
+    expect(await held.svc.tickScheduledTriggers(new Date())).toEqual({ triggered: 1 });
+    expect(await db.select().from(routineRuns).where(eq(routineRuns.routineId, held.routine.id))).toHaveLength(1);
+  });
+
   it("dispatches only post-cutoff scheduled routines in an armed worktree", async () => {
     const runtimeEnv = { PAPERCLIP_IN_WORKTREE: "true", PAPERCLIP_INSTANCE_ID: "worktree-routines-test" };
     const { companyId, agentId, projectId, routine: oldRoutine, svc } = await seedFixture({ runtimeEnv });

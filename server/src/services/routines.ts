@@ -3571,6 +3571,11 @@ export function routineService(
           runtimeEnv,
         })
         : undefined;
+      // automax patch (AUT-1235): a standby copy leaves a due routine due, so the main host runs it after take-back
+      // (automax docs/STANDBY.md). Same result as nothing due; webhooks are not touched.
+      if (worktreeActivation && !worktreeActivation.armed && runtimeEnv.AUTOMAX_HOLD_WAKES === "1") {
+        return { triggered: 0 };
+      }
       const due = await db
         .select({
           trigger: routineTriggers,
