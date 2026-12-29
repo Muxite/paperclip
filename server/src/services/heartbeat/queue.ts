@@ -171,7 +171,8 @@ import {
 import { logActivity, publishActivity, type ActivityPublication } from "../activity-log.js";
 import { noteExternalAdmissionHeld } from "../../automax/admission-held.js";
 import { automaxMaxLocalRuns } from "../../automax/host-run-cap.js"; // automax patch (AUT-755)
-import { automaxSlotOrder, offerFreeSlotInUrgencyOrder, offerSlotInOrder } from "../../automax/slot-order.js"; // automax patch (AUT-755)
+import { automaxSlotOrder, beginSlotRound, offerFreeSlotInUrgencyOrder, offerSlotInOrder } from "../../automax/slot-order.js"; // automax patch (AUT-755)
+import { reviewTurnBelongsToAgent } from "../../automax/review-continuation.js"; // automax patch (AUT-825)
 import {
   ISSUE_BLOCKERS_RESOLVED_WAKE_REASON,
   isDependencyResolvedWakePayload,
@@ -2387,11 +2388,12 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
     // automax (AUT-755): under the host cap the agents are tried most urgent first, not in query order. A failed read
     // falls back to the query order below, so a drain never offers nothing.
     if (automaxMaxLocalRuns()) {
+      const round = beginSlotRound({ everyAgent: !scope });
       const ordered = await automaxSlotOrder(db, { companyId: scope?.companyId, cutoff,
         listDependencyReadiness: (companyId, issueIds) => issuesSvc.listDependencyReadiness(companyId, issueIds) })
         .catch((err: unknown) => { logger.warn({ err }, "automax slot order read failed; the drain uses query order"); return null; });
       if (ordered) {
-        await offerSlotInOrder(ordered, { emptyValue: [],
+        await offerSlotInOrder(ordered, { emptyValue: [], round,
           dispatch: (agentId) => requestQueuedDispatch(agentId, { attachSetupRequest: true, retryRefused: true,
             continuesChain: false, triedRunIds: new Set() }) });
         return;
@@ -4029,7 +4031,8 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
                 or(eq(heartbeatRuns.nativeIssueId, issue.id), eq(heartbeatRuns.issueId, issue.id),
                   sql`${heartbeatRuns.contextSnapshot}->>'issueId' = ${issue.id}::text`),
                 sql`${heartbeatRuns.createdAt} >= ${freshRecordedAt}::timestamptz`)).limit(1);
-              if (intervening || issue.status === "in_review") {
+              // automax patch (AUT-825): a cut-off review continues while the stage still waits for this agent.
+              if (intervening || (issue.status === "in_review" && !reviewTurnBelongsToAgent(issue, agentId))) {
                 await tx.update(issueRecoveryActions).set({ evidence: sql`${issueRecoveryActions.evidence} || ${JSON.stringify(
                   intervening ? { continuationDelivery: "delivered", continuationRunId: intervening.id, continuationSupersededByRun: true }
                     : { continuationDelivery: "invalidated", continuationInvalidatedReason: "in_review" })}::jsonb` })

@@ -1259,6 +1259,24 @@ describeEmbeddedPostgres("run-dispatch postgres adapter", () => {
       expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]!.status).toBe("backlog");
     });
 
+    // automax (AUT-825): parking a task takes back what was already waiting for it, whatever woke it.
+    it.each([
+      { label: "a comment sent before the task was parked", wake: { wakeReason: "issue_commented", wakeCommentId: randomUUID() }, minutes: 5, outcome: "cancelled" },
+      { label: "an automatic repair queued before the task was parked", wake: { wakeReason: "issue_disposition_repair" }, minutes: 5, outcome: "cancelled" },
+      { label: "a comment sent after the task was parked", wake: { wakeReason: "issue_commented", wakeCommentId: randomUUID() }, minutes: -5, outcome: "not_stale" },
+    ])("a parked task: $label is $outcome", async ({ wake, minutes, outcome }) => {
+      const { companyId, agentId } = await seedCompanyAndAgent();
+      const issueId = randomUUID();
+      await seedIssue({ companyId, issueId, assigneeAgentId: agentId, status: "backlog" });
+      const runId = await seedRun({ companyId, agentId, contextSnapshot: { issueId, ...wake } });
+      const [queued] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
+      await db.insert(activityLog).values({ companyId, actorType: "user", actorId: "owner", action: "issue.updated", entityType: "issue",
+        entityId: issueId, details: { status: "backlog", _previous: { status: "todo" } },
+        createdAt: new Date(queued!.createdAt.getTime() + minutes * 60_000) });
+      const adapter = createPostgresRunDispatchAdapter(db);
+      expect(await adapter.cancelStaleQueuedRun({ companyId, runId, expectedStatus: "queued", now: new Date() })).toMatchObject({ outcome });
+    });
+
     it("still starts a comment wake on a backlog task", async () => {
       const { companyId, agentId } = await seedCompanyAndAgent();
       const issueId = randomUUID();

@@ -104,6 +104,7 @@ import type {
 import { RunDispatchApplicationError } from "../application/types.js";
 import { parkWorkspaceBusyRetryInTx } from "./workspace-busy-wait.js";
 import { parkEnvironmentProviderWaitInTx } from "./environment-provider-wait.js";
+import { taskParkedAfterRunQueued } from "../../../automax/parked-task.js"; // automax patch (AUT-825)
 
 type HeartbeatRun = typeof heartbeatRuns.$inferSelect;
 type LoadGateFactsInput = {
@@ -739,6 +740,8 @@ export function createPostgresRunDispatchAdapter(
       isConnectionContinuation: (isResolvedInteractionContinuation && context.interactionKind === "connection_intent")
         || context.source === "connection_tools.refreshed",
       isInteractionWake,
+      parkedAfterQueued: issue?.status === "backlog"
+        && await taskParkedAfterRunQueued(dbOrTx, { companyId: input.companyId, issueId, runId: input.runId }), // automax patch (AUT-825)
       isPendingInteractionAddresseeWake: Boolean(issue && wakeReason === "interaction_pending"
         && await isPendingInteractionAddressee(dbOrTx, { companyId: input.companyId, issueId,
           agentId: input.agentId, interactionId: readNonEmptyString(context.interactionId) })),

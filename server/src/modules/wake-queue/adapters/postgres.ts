@@ -1323,6 +1323,7 @@ const issueAdmissionFields = {
   originId: issues.originId,
   originRunId: issues.originRunId,
   createdAt: issues.createdAt,
+  executionState: issues.executionState, // automax patch (AUT-825): is it this reviewer's turn?
 };
 
 export type IssueAdmissionRow = Pick<IssueRow, keyof typeof issueAdmissionFields>;

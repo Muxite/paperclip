@@ -15,10 +15,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** One queued run, as the slot order reads it. `ready`: its task's dependencies are done (dispatch's readinessRank < 3). */
 export type SlotRun = { agentId: string; ready: boolean; priorityRank: number; createdAt: Date };
 
-/** Lower is more urgent: the priority rank, less one for every full hour the run has waited (so a low run ages to the top). */
+/** Waiting lifts a run to `high` at most (AUT-825): a critical run is never behind one that only waited long. */
+const AGED_RANK_LIMIT = issueRunPriorityRank("high");
+
+/** Lower is more urgent: the priority rank, less one for every full hour the run has waited, down to {@link AGED_RANK_LIMIT}. */
 export function slotUrgency(run: Pick<SlotRun, "priorityRank" | "createdAt">, now: Date): number {
   const waitedHours = Math.floor(Math.max(0, now.getTime() - run.createdAt.getTime()) / SLOT_ORDER_HOUR_MS);
-  return run.priorityRank - waitedHours;
+  return Math.max(Math.min(run.priorityRank, AGED_RANK_LIMIT), run.priorityRank - waitedHours);
 }
 
 /**
@@ -98,22 +101,40 @@ export async function automaxSlotOrder(db: Db, input: {
   return orderAgentsForFreeSlot(runs, now);
 }
 
+/** One pass over the agents. `superseded()`: a newer round over every agent has begun since. */
+export type SlotRound = { superseded: () => boolean };
+let newestFullRound = 0;
+
+/**
+ * Begins a round of offers; call it before the order is read. A round that began while the slots were full goes on down
+ * its list, so a slot that comes free halfway would go to an agent far down (AUT-825: high AUT-868 before critical
+ * AUT-928). The end of that run begins a newer round from the top with a fresh order, so the older one stops there.
+ * Only a round over every agent takes over: one company's drain would leave the other companies' agents out.
+ */
+export function beginSlotRound(input: { everyAgent: boolean }): SlotRound {
+  const mine = input.everyAgent ? ++newestFullRound : newestFullRound;
+  return { superseded: () => newestFullRound !== mine };
+}
+
 /**
  * Offers a free slot to `order`, in that order. An idle agent's pass is awaited, so its claim lands before the next
  * agent's. A busy agent (a pass already running for it, the caller's own included) is never awaited: the call becomes a
  * follow-up that its pass runs when it ends. Awaiting a busy pass could wait on the pass that started this offer (a run
  * that ends inside another agent's claim), so the offer does not. For that reason `ownAgentId`'s result is the
  * `emptyValue` when its pass is busy. Another agent's failed pass is logged and the offer goes on; the own agent's error
- * is rethrown after the others have been tried.
+ * is rethrown after the others have been tried. A superseded round stops, except for the agents in `always`.
  */
 export async function offerSlotInOrder<T>(order: readonly string[], input: {
   ownAgentId?: string;
+  round?: SlotRound;
+  always?: readonly string[];
   dispatch: (agentId: string) => Promise<T>;
   emptyValue: T;
 }): Promise<T> {
   let own: T = input.emptyValue;
   let ownError: { err: unknown } | null = null;
   for (const agentId of order) {
+    if (input.round?.superseded() && !input.always?.includes(agentId)) continue;
     if (isAgentDispatchActive(agentId)) {
       void input.dispatch(agentId).catch(err => logger.warn({ err, agentId },
         "automax slot offer: a busy agent's queued-run pass failed; its next pass offers again"));
@@ -143,11 +164,14 @@ export async function offerFreeSlotInUrgencyOrder<T>(db: Db, input: {
   dispatch: (agentId: string) => Promise<T>;
   emptyValue: T;
 }): Promise<T> {
+  const round = beginSlotRound({ everyAgent: !input.companyId });
   // A failed read must not leave the slot unoffered: the own agent still gets its pass, as upstream.
   const ordered = await automaxSlotOrder(db, input).catch((err: unknown) => {
     logger.warn({ err, ownAgentId: input.ownAgentId }, "automax slot order read failed; the own agent's pass alone runs");
     return [] as string[];
   });
-  const order = ordered.includes(input.ownAgentId) ? ordered : [...ordered, input.ownAgentId];
-  return offerSlotInOrder(order, { ownAgentId: input.ownAgentId, dispatch: input.dispatch, emptyValue: input.emptyValue });
+  // Not in the read order: no newer round would reach the own agent either, so its pass runs even when superseded.
+  const listed = ordered.includes(input.ownAgentId);
+  return offerSlotInOrder(listed ? ordered : [...ordered, input.ownAgentId], { ownAgentId: input.ownAgentId, round,
+    always: listed ? [] : [input.ownAgentId], dispatch: input.dispatch, emptyValue: input.emptyValue });
 }

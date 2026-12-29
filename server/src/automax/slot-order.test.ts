@@ -1,18 +1,20 @@
 // automax (AUT-755): the order a free host slot is offered in. Pure rule; the queue path is in queue-slot-order.db.test.ts.
 import { describe, expect, it } from "vitest";
 import { dispatchForAgent } from "../services/agent-start-lock.js";
-import { offerSlotInOrder, orderAgentsForFreeSlot, slotUrgency } from "./slot-order.js";
+import { beginSlotRound, offerSlotInOrder, orderAgentsForFreeSlot, slotUrgency } from "./slot-order.js";
 
 const HOUR = 60 * 60_000;
 const now = new Date("2026-12-28T10:00:00Z");
 const ago = (ms: number) => new Date(now.getTime() - ms);
 
 describe("slot urgency (AUT-755)", () => {
-  it("is the priority rank, less one per full hour waited", () => {
+  it("is the priority rank, less one per full hour waited, and never better than high (AUT-825)", () => {
     expect(slotUrgency({ priorityRank: 3, createdAt: ago(0) }, now)).toBe(3);
     expect(slotUrgency({ priorityRank: 3, createdAt: ago(HOUR - 1) }, now)).toBe(3);
     expect(slotUrgency({ priorityRank: 3, createdAt: ago(2.5 * HOUR) }, now)).toBe(1);
-    expect(slotUrgency({ priorityRank: 0, createdAt: ago(5 * HOUR) }, now)).toBe(-5);
+    expect(slotUrgency({ priorityRank: 3, createdAt: ago(5 * HOUR) }, now)).toBe(1);
+    expect(slotUrgency({ priorityRank: 1, createdAt: ago(5 * HOUR) }, now)).toBe(1);
+    expect(slotUrgency({ priorityRank: 0, createdAt: ago(5 * HOUR) }, now)).toBe(0);
   });
 });
 
@@ -26,11 +28,12 @@ describe("agent order for a free slot (AUT-755)", () => {
     ], now)).toEqual(["critical-new", "medium-waiting"]);
   });
 
-  it("lets a medium run that has waited over two hours outrank a fresh critical one (aging)", () => {
+  it("a run that only waited long stays behind a critical one, and goes before a younger high one (AUT-825)", () => {
     expect(orderAgentsForFreeSlot([
-      run("critical-new", 0, ago(1000)),
-      run("medium-aged", 2, ago(2.5 * HOUR)),
-    ], now)).toEqual(["medium-aged", "critical-new"]);
+      run("high-young", 1, ago(60_000)),
+      run("low-aged", 3, ago(5 * HOUR)),
+      run("critical-new", 0, ago(0)),
+    ], now)).toEqual(["critical-new", "low-aged", "high-young"]);
   });
 
   it("lets a low run that has waited long enough tie with a fresh high one, then the older goes first", () => {
@@ -102,5 +105,48 @@ describe("offering a slot never waits on a busy agent's pass (AUT-755)", () => {
       emptyValue: "none",
     });
     expect(result).toBe("own-result");
+  });
+});
+
+describe("a newer round takes over from the one it overtakes (AUT-825)", () => {
+  /** One slot, taken at first. A pass claims it when it is free. */
+  function host() {
+    const state = { free: false, holder: null as string | null, tried: [] as string[] };
+    const dispatch = async (agentId: string) => {
+      state.tried.push(agentId);
+      if (state.free) Object.assign(state, { free: false, holder: agentId });
+      return agentId;
+    };
+    return { state, dispatch };
+  }
+
+  it("a slot that comes free halfway goes to the most urgent agent, not to the next one on the old list", async () => {
+    const { state, dispatch } = host();
+    const order = ["round-critical", "round-medium", "round-low"];
+    await offerSlotInOrder(order, { emptyValue: "none", round: beginSlotRound({ everyAgent: true }),
+      dispatch: async agentId => {
+        const value = await dispatch(agentId);
+        // A run ends while the medium agent is tried: its end begins a new round, whose order is still being read.
+        if (agentId === "round-medium" && !state.holder) {
+          state.free = true;
+          const next = beginSlotRound({ everyAgent: true });
+          setTimeout(() => void offerSlotInOrder(order, { emptyValue: "none", round: next, dispatch }), 5);
+        }
+        return value;
+      } });
+    expect(state.tried).toEqual(["round-critical", "round-medium"]); // the old round did not reach the low agent
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(state.holder).toBe("round-critical");
+  });
+
+  it("one company's drain does not stop a round over every agent, and the agents in `always` still get their pass", async () => {
+    const { state, dispatch } = host();
+    const full = beginSlotRound({ everyAgent: true });
+    beginSlotRound({ everyAgent: false });
+    expect(full.superseded()).toBe(false);
+    beginSlotRound({ everyAgent: true });
+    expect(await offerSlotInOrder(["round-listed", "round-own"], { ownAgentId: "round-own", always: ["round-own"],
+      emptyValue: "none", round: full, dispatch })).toBe("round-own");
+    expect(state.tried).toEqual(["round-own"]);
   });
 });

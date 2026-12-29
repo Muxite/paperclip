@@ -156,6 +156,8 @@ export type QueuedRunFacts = {
   /** A connection resolution or tool refresh can resume an agent waiting in review. */
   isConnectionContinuation?: boolean;
   isInteractionWake: boolean;
+  /** automax patch (AUT-825): the task was put in backlog after this run was queued. */
+  parkedAfterQueued?: boolean;
   /**
    * Verified under the issue lock: an `interaction_pending` wake for the agent a
    * still-pending interaction on this issue is addressed to. The addressee is
@@ -616,11 +618,15 @@ export function decideQueuedRunStaleness(
     };
   }
 
-  if (facts.wakeReason === "issue_assigned" && facts.issueStatus === "backlog") {
+  // automax patch (AUT-825): parking a task takes back every run that was already waiting for it, whatever woke it.
+  // A comment or "run now" sent after the task was parked still starts, as upstream; so does another agent's question.
+  const parkedWhileWaiting = facts.parkedAfterQueued === true && facts.isPendingInteractionAddresseeWake !== true;
+  if ((facts.wakeReason === "issue_assigned" || parkedWhileWaiting) && facts.issueStatus === "backlog") {
     return {
       stale: true,
       errorCode: "issue_in_backlog",
-      reason: "Cancelled because the task moved to backlog before its assignment run could start",
+      reason: facts.wakeReason === "issue_assigned" ? "Cancelled because the task moved to backlog before its assignment run could start"
+        : "Cancelled because the task moved to backlog before this run could start",
       details: { issueId: facts.issueId, currentStatus: facts.issueStatus },
     };
   }

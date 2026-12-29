@@ -577,6 +577,35 @@ suite("fresh-continuation fallback", () => {
     expect((await pendingRecord(f.issueId))!.evidence.continuationDelivery).toBe("invalidated");
   }, 60_000);
 
+  // automax (AUT-825): the reviewer's own run was cut off (AUT-868), so the review goes on by itself.
+  describe("a cut-off review", () => {
+    const reviewBy = (participant: Record<string, unknown>) => ({ status: "in_review" as const, executionState: {
+      status: "pending" as const, currentStageId: randomUUID(), currentStageIndex: 0, currentStageType: "review" as const,
+      currentParticipant: participant, returnAssignee: null, reviewRequest: null, completedStageIds: [], lastDecisionId: null,
+      lastDecisionOutcome: null } as never });
+
+    it("gets one fresh run while the stage waits for that agent, and stays in review", async () => {
+      const f = await unfinishedRun({ runtime: "legacy", status: "timed_out", errorCode: "timeout" });
+      await db.update(issues).set(reviewBy({ type: "agent", agentId, userId: null })).where(eq(issues.id, f.issueId));
+      expect(await ensureFreshContinuation(db, { companyId, runId: f.runId, trigger: "recovery_refused" })).toMatchObject({ kind: "continued" });
+      await occupySlot();
+      expect(await deliveryWake(f)).not.toBeNull();
+      expect(await successors(f.runId)).toHaveLength(1);
+      expect(await issue(f.issueId)).toMatchObject({ status: "in_review", assigneeAgentId: agentId });
+    }, 60_000);
+
+    it("waits when the stage waits for someone else, or when a person stopped the run", async () => {
+      const other = await unfinishedRun({ runtime: "legacy", status: "timed_out", errorCode: "timeout" });
+      await db.update(issues).set(reviewBy({ type: "user", agentId: null, userId })).where(eq(issues.id, other.issueId));
+      expect(await ensureFreshContinuation(db, { companyId, runId: other.runId, trigger: "recovery_refused" }))
+        .toEqual({ kind: "person_owned", reason: "in_review" });
+      const stopped = await unfinishedRun({ runtime: "legacy", status: "cancelled", errorCode: "operator_interrupted" });
+      await db.update(issues).set(reviewBy({ type: "agent", agentId, userId: null })).where(eq(issues.id, stopped.issueId));
+      expect(await ensureFreshContinuation(db, { companyId, runId: stopped.runId, trigger: "recovery_refused" }))
+        .toMatchObject({ kind: "person_owned" });
+    }, 60_000);
+  });
+
   it("settles coalesced holds with their primary, so a task back in todo is not shown as working and the sweep sees it", async () => {
     const f = await unfinishedRun({ runtime: "native", errorCode: "native_session_interrupted" });
     // A second no-replay hold of the same run, settled together with the first.

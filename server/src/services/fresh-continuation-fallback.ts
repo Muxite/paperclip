@@ -26,6 +26,7 @@ import { notifyRoutineExecutionStatus } from "./routine-execution-status-notific
 import { notifyStatusCardIssueChange } from "./status-card-notifications.js";
 import { readRunCancellation } from "./run-cancellation.js";
 import { readSystemRecovery } from "./system-recovery-state.js";
+import { reviewTurnBelongsToAgent } from "../automax/review-continuation.js"; // automax patch (AUT-825)
 import { RESTART_CLASS_FAILURE_CODES, continuationCauseIsSystemOwned, isPersonOwnedFailureCode } from "./continuation-cause.js";
 import { sharedContinuationAttempts } from "./recovery/continuation-ledger.js";
 import { BACKLOG_CONTINUATION_MAX_AGE_MS, failureOwnsBlock, heldExecutionWhere, heldRunIdSql, interruptionEligibility,
@@ -532,8 +533,8 @@ export async function continueFreshInTransaction(tx: Db, input: Input): Promise<
     // be a person's Stop saved by an older release; it is never undone.
     || (!cancellation && !run.errorCode))))
     return { kind: "person_owned", reason: "stopped_on_request" };
-  // A task in review waits for its reviewer.
-  if (issue.status === "in_review") return { kind: "person_owned", reason: "in_review" };
+  // A task in review waits for its reviewer. automax patch (AUT-825): unless the reviewer's own run was cut off.
+  if (issue.status === "in_review" && !reviewTurnBelongsToAgent(issue, run.agentId)) return { kind: "person_owned", reason: "in_review" };
   // A recorded operator reconciliation that already delivered a continuation
   // was handled above (successor_exists); any other human gate stays.
   if (holds.some(hold => blocksExecution(hold) && isHumanGate(hold) && !hold.evidence.executionReconciliation)
