@@ -3227,6 +3227,7 @@ export function accessRoutes(
 
   router.post(
     "/companies/:companyId/invites",
+    ownerMakesKeysInBrowser,
     validate(createCompanyInviteSchema),
     async (req, res) => {
       const companyId = req.params.companyId as string;
@@ -4107,6 +4108,7 @@ export function accessRoutes(
 
   router.post(
     "/companies/:companyId/join-requests/:requestId/approve",
+    ownerMakesKeysInBrowser,
     async (req, res) => {
       const companyId = req.params.companyId as string;
       const requestId = req.params.requestId as string;

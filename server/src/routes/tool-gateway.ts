@@ -1,3 +1,4 @@
+import { ownerDecidesInBrowser } from "../automax/caller-rules.js"; // automax (AUT-952)
 import { filterConnectionManagementRows, connectionManagementGuard, connectionRequestContext, connectionRequestUserId, requiredConnectionUserAction } from "./connection-management-authz.js";
 import { Router, type Request, type Response } from "express";
 import { and, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm";
@@ -686,7 +687,7 @@ export function toolGatewayRoutes(db: Db, toolGateway: ToolGatewayService) {
     }
   });
 
-  router.post("/tool-gateway/action-requests/:id/approve", async (req, res) => {
+  router.post("/tool-gateway/action-requests/:id/approve", ownerDecidesInBrowser, async (req, res) => {
     try {
       assertBoard(req);
       const body = (req.body ?? {}) as { companyId?: string; rememberAction?: boolean };

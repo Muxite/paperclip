@@ -1,3 +1,4 @@
+import { ownerDecidesInBrowser, ownerMakesKeysInBrowser } from "../automax/caller-rules.js"; // automax (AUT-952)
 import { resolveLoginEnvironmentTarget } from "../services/login-environment.js";
 import { checkAgentProtectedEnvironmentKeys } from "../services/protected-environment-keys.js";
 import { assertProviderApiPlacementPolicy, managedCursorApiDefaultEnabled, resolveProviderApiPlacement } from "../services/native-runtime/provider-api-placement.js";
@@ -6029,7 +6030,7 @@ export function agentRoutes(
     res.json(redactAgentRowForResponse(agent));
   });
 
-  router.post("/agents/:id/approve", async (req, res) => {
+  router.post("/agents/:id/approve", ownerDecidesInBrowser, async (req, res) => {
     assertBoard(req);
     const id = req.params.id as string;
     const existing = await getAccessibleAgent(req, res, id);
@@ -6156,7 +6157,7 @@ export function agentRoutes(
     res.json(keys);
   });
 
-  router.post("/agents/:id/keys", validate(createAgentKeySchema), async (req, res) => {
+  router.post("/agents/:id/keys", ownerMakesKeysInBrowser, validate(createAgentKeySchema), async (req, res) => {
     assertBoard(req);
     const id = req.params.id as string;
     const agent = await getAccessibleAgent(req, res, id);

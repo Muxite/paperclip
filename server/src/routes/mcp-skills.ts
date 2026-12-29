@@ -1,3 +1,4 @@
+import { ownerDecidesInBrowser } from "../automax/caller-rules.js"; // automax (AUT-952)
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { Db } from "@paperclipai/db";
@@ -84,7 +85,7 @@ export function mcpSkillsRoutes(db: Db, toolGateway: McpSkillsGateway) {
     }
   });
 
-  router.post("/companies/:companyId/mcp-skills/:skillId/approve", validate(approveCompanyMcpSkillSchema), async (req, res) => {
+  router.post("/companies/:companyId/mcp-skills/:skillId/approve", ownerDecidesInBrowser, validate(approveCompanyMcpSkillSchema), async (req, res) => {
     const companyId = req.params.companyId as string;
     if (!uuidSchema.safeParse(req.params.skillId).success) {
       res.status(404).json({ error: "Skill not found" });

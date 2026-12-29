@@ -1,5 +1,8 @@
 // automax (AUT-952, step 1): a key of the owner's account can't answer, close or approve for the owner; the browser can.
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import { eq } from "drizzle-orm";
 import request from "supertest";
@@ -105,6 +108,27 @@ describe("only a browser speaks for the owner (AUT-952)", () => {
     expect((await db.select().from(approvals).where(eq(approvals.id, approval!.id)))[0]!.status).toBe("pending");
     expect((await request(as("session")).post(`/api/approvals/${approval!.id}/reject`).send({})).status).toBe(200);
   }, 60_000);
+
+  it("a key is refused on invites and join approval, and the browser is let through the guard", async () => {
+    const zero = "00000000-0000-4000-8000-000000000000";
+    for (const path of [`/companies/${companyId}/invites`, `/companies/${companyId}/join-requests/${zero}/approve`]) {
+      const key = await request(as("board_key")).post(`/api${path}`).send({});
+      expect([path, key.status, key.body?.code ?? key.body?.error?.code]).toEqual([path, 403, "owner_browser_only"]);
+      const browser = await request(as("session")).post(`/api${path}`).send({});
+      expect([path, browser.status === 403 && browser.body?.code === "owner_browser_only"]).toEqual([path, false]);
+    }
+  }, 60_000);
+
+  it("every other owner route names the guard (their services need more than this test builds)", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const routes: Array<[string, string]> = [["decisions.ts", "/decisions/:id/decide"], ["decisions.ts", "/decisions/:id/dismiss"],
+      ["agents.ts", "/agents/:id/approve"], ["agents.ts", "/agents/:id/keys\""], ["secrets.ts", "secret-proposals/:id/approve"],
+      ["secrets.ts", "secret-proposals/:id/reject"], ["tool-gateway.ts", "action-requests/:id/approve"], ["mcp-skills.ts", "mcp-skills/:skillId/approve"]];
+    for (const [file, path] of routes) {
+      const line = readFileSync(resolve(here, "../routes", file), "utf8").split("\n").find((l) => l.includes("router.post(") && l.includes(path.replace('\\"', "")));
+      expect([file, path, /ownerDecidesInBrowser|ownerMakesKeysInBrowser/.test(line ?? "")]).toEqual([file, path, true]);
+    }
+  });
 
   it("watch and off refuse nothing, and agents and the browser are never held back here", async () => {
     for (const mode of ["watch", "off", undefined]) {

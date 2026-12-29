@@ -1,3 +1,4 @@
+import { ownerDecidesInBrowser } from "../automax/caller-rules.js"; // automax (AUT-952)
 import { Router } from "express";
 import { z } from "zod";
 import type { Db } from "@paperclipai/db";
@@ -179,7 +180,7 @@ export function decisionRoutes(db: Db, options: DecisionServiceOptions) {
     if (req.actor.type === "agent" && req.actor.agentId !== decision.originAgentId) { res.status(403).json({ error: "Only the origin agent may read this decision" }); return; }
     res.json(await svc.outcome(decision.id));
   });
-  router.post("/decisions/:id/decide", validate(decideSchema), async (req, res) => {
+  router.post("/decisions/:id/decide", ownerDecidesInBrowser, validate(decideSchema), async (req, res) => {
     const userId = boardUserId(req);
     const decision = await getAccessibleResource(req, res, svc.get(req.params.id as string), "Decision not found");
     if (!decision) return;
@@ -188,7 +189,7 @@ export function decisionRoutes(db: Db, options: DecisionServiceOptions) {
     res.json(await svc.decide({ id: decision.id, decidedByUserId: userId, userActor: req.actor, ...req.body,
       activityDetails: attentionHandledDetails(handledFor, "decided") }));
   });
-  router.post("/decisions/:id/dismiss", validate(dismissSchema), async (req, res) => {
+  router.post("/decisions/:id/dismiss", ownerDecidesInBrowser, validate(dismissSchema), async (req, res) => {
     const userId = boardUserId(req);
     const decision = await getAccessibleResource(req, res, svc.get(req.params.id as string), "Decision not found");
     if (!decision) return;

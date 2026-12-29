@@ -1,3 +1,4 @@
+import { ownerDecidesInBrowser } from "../automax/caller-rules.js"; // automax (AUT-952)
 import { Router, type Response } from "express";
 import type { Db } from "@paperclipai/db";
 import {
@@ -256,7 +257,7 @@ export function secretRoutes(db: Db, deps: SecretRoutesDeps = {}) {
     res.json(await Promise.all(rows.slice(0, page.limit).map((proposal) => boardProposalView(req, proposal))));
   });
 
-  router.post("/companies/:companyId/secret-proposals/:id/approve", async (req, res) => {
+  router.post("/companies/:companyId/secret-proposals/:id/approve", ownerDecidesInBrowser, async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanySecretWrite(req, companyId);
     const proposal = await proposals.getById(companyId, req.params.id as string);
@@ -285,7 +286,7 @@ export function secretRoutes(db: Db, deps: SecretRoutesDeps = {}) {
     res.json(await boardProposalView(req, await proposals.view(approved)));
   });
 
-  router.post("/companies/:companyId/secret-proposals/:id/reject", async (req, res) => {
+  router.post("/companies/:companyId/secret-proposals/:id/reject", ownerDecidesInBrowser, async (req, res) => {
     assertBoard(req);
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
