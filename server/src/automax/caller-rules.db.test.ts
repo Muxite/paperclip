@@ -10,7 +10,7 @@ import { errorHandler } from "../middleware/index.js";
 import { approvalRoutes } from "../routes/approvals.js";
 import { issueRoutes } from "../routes/issues.js";
 import { accessRoutes } from "../routes/access.js";
-import { callerRules, heldBackFromOwner, OWNER_DECISION_PATHS } from "./caller-rules.js";
+import { callerRules, heldBackFromOwner, OWNER_DECISION_PATHS, ownerAskGuard } from "./caller-rules.js";
 
 const saved = process.env.AUTOMAX_CALLER_RULES;
 const owner = "owner-user";
@@ -116,5 +116,9 @@ describe("only a browser speaks for the owner (AUT-952)", () => {
     process.env.AUTOMAX_CALLER_RULES = "on";
     expect(heldBackFromOwner({ type: "agent", source: "agent_jwt" }, "x")).toBe(false);
     expect(heldBackFromOwner({ type: "board", source: "session" }, "x")).toBe(false);
+    expect(ownerAskGuard({ type: "board", source: "session" }, "x")).toBe(false); // no question is looked up for the owner
+    expect(ownerAskGuard({ type: "board", source: "board_key" }, "x")).toBeTypeOf("function");
+    delete process.env.AUTOMAX_CALLER_RULES;
+    expect(ownerAskGuard({ type: "board", source: "board_key" }, "x")).toBe(false);
   }, 60_000);
 });

@@ -109,6 +109,11 @@ export async function isOwnerAskNow(db: any, state: AskState): Promise<boolean> 
   return mayBeOwnerAsk(state) && isOwnerAsk(state, await ownerAskLabels(db, state.id));
 }
 
+/** True when `guard` (caller-rules.ts ownerAskGuard) holds this caller back and the issue is an open owner ask. */
+export async function ownerAskHeld(db: any, state: AskState, guard: false | (() => boolean)): Promise<boolean> {
+  return guard !== false && await isOwnerAskNow(db, state) && guard();
+}
+
 /** Throws the conflict when an agent request would move an open owner ask. `agent` is true for agents, and for a key of the
  *  owner's account while the caller rules hold it back (caller-rules.ts). A function is asked only when there is a move to refuse. */
 export async function assertOwnerAskMoveAllowed(db: any, state: AskState, move: AskMove, agent: boolean | (() => boolean)): Promise<void> {

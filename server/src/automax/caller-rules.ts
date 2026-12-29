@@ -26,6 +26,13 @@ export function heldBackFromOwner(actor: Caller, what: string): boolean {
   return mode === "on";
 }
 
+/** Asked before looking a question up: false when this caller may act on the owner's questions, so nothing is read for them.
+ *  Otherwise a function that says, once the question is known to be the owner's, whether to refuse (and logs a key). */
+export function ownerAskGuard(actor: Caller, what: string): false | (() => boolean) {
+  if (actor.type === "agent") return () => true;
+  return isOwnerByKey(actor) && callerRules() !== "off" && (() => heldBackFromOwner(actor, what));
+}
+
 /** Everything that decides one of the owner's questions, cards or approvals. `withdraw` stays with whoever asked. */
 export const OWNER_DECISION_PATHS = {
   interactions: ["accept", "reject", "respond", "verdicts", "dismiss", "skip", "cancel"].map(
