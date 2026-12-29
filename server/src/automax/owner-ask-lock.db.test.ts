@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  activityLog, agents, companies, companyMemberships, createDb, heartbeatRuns, issueLabels, issues, labels,
+  activityLog, agents, companies, companyMemberships, createDb, heartbeatRuns, issueComments, issueLabels, issues, labels,
 } from "@paperclipai/db";
 import { startEmbeddedPostgresTestDatabase } from "../__tests__/helpers/embedded-postgres.js";
 import { errorHandler } from "../middleware/index.js";
@@ -191,6 +191,22 @@ describe("owner asks stay with the owner (AUT-844)", () => {
       const [log] = await db.select().from(activityLog).where(and(
         eq(activityLog.entityId, id), eq(activityLog.action, "issue.owner_ask_released")));
       expect(log?.details).toMatchObject({ action: "withdraw" });
+    });
+
+    it("the owner's own withdraw and reroute are recorded under the owner's name", async () => {
+      for (const body of [
+        { action: "withdraw", reason: "the login ran at 09:00 on jifan" },
+        { action: "reroute", reason: "a routine step that an agent can do", toAgentId: agentB },
+      ]) {
+        const id = await ask();
+        const res = await request(app(board)).post(`/api/issues/${id}/owner-ask/release`).send(body);
+        expect(res.status).toBe(200);
+        const [log] = await db.select().from(activityLog).where(and(
+          eq(activityLog.entityId, id), eq(activityLog.action, "issue.owner_ask_released")));
+        expect(log).toMatchObject({ actorType: "user", actorId: owner, agentId: null });
+        const [note] = await db.select().from(issueComments).where(eq(issueComments.issueId, id));
+        expect(note).toMatchObject({ authorUserId: owner, authorAgentId: null });
+      }
     });
 
     it("withdraw refuses a reason too short to say what was seen", async () => {
