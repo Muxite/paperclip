@@ -36,9 +36,9 @@ describe("provider quota lockout", () => {
   });
 
   it("holds until the stated reset, preferring the adapter's retryNotBefore", () => {
-    const failed = run();
-    expect(providerQuotaRetryAt([failed])!.toISOString())
-      .toBe(new Date(failed.finishedAt.getTime() + parseQuotaResetMs(AGY_429)!).toISOString());
+    const finishedAt = new Date("2026-12-06T17:03:06Z");
+    expect(providerQuotaRetryAt([run({ finishedAt })])!.toISOString())
+      .toBe(new Date(finishedAt.getTime() + parseQuotaResetMs(AGY_429)!).toISOString());
     expect(providerQuotaRetryAt([run({ resultJson: { retryNotBefore: "2026-12-07T00:00:00.000Z" } })])!.toISOString())
       .toBe("2026-12-07T00:00:00.000Z");
   });

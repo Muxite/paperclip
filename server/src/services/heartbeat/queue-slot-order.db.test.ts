@@ -77,7 +77,11 @@ describe.skipIf(!support.supported)("heartbeat queue: host slot offered in urgen
   function queueFor(agentRows: Array<typeof agents.$inferSelect>) {
     const byId = new Map(agentRows.map(agent => [agent.id, agent]));
     const deps = callbacks(db);
-    deps.getAgent.mockImplementation(async (id: string) => byId.get(id) ?? null);
+    deps.getAgent.mockImplementation(async (id) => {
+      const agent = byId.get(id);
+      if (!agent) throw new Error(`Unexpected agent lookup: ${id}`);
+      return agent;
+    });
     return { queue: createHeartbeatQueue(db, deps), deps };
   }
 
