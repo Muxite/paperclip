@@ -604,6 +604,8 @@ function buildChangesRequestedState(
     currentStageId: currentStage.id,
     currentStageType: currentStage.type,
     reviewRequest: null,
+    // A refused approval re-runs the chain: the rework goes back through review, so no stage counts as done.
+    completedStageIds: currentStage.type === "approval" ? [] : previous.completedStageIds,
     lastDecisionOutcome: "changes_requested",
     changesRequestedCount,
   };
@@ -993,8 +995,11 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
     return { patch };
   }
 
+  // A refused approval restarts from the first pending stage (review), not from the refused approver.
+  const reworkFromFirstStage =
+    existingState?.status === CHANGES_REQUESTED_STATUS && existingState.currentStageType === "approval";
   let pendingStage =
-    existingState?.status === CHANGES_REQUESTED_STATUS && currentStage
+    existingState?.status === CHANGES_REQUESTED_STATUS && currentStage && !reworkFromFirstStage
       ? currentStage
       : nextPendingStage(input.policy, existingState);
   if (!pendingStage) return { patch };
