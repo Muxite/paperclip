@@ -1,0 +1,17 @@
+# The deploy gate: the files that must pass before a build goes live. Short on purpose (~5 min); the full suite is the nightly job.
+server/src/__tests__/automax-deferred-wake-settlement.test.ts
+server/src/__tests__/board-bootstrap-routes.test.ts
+server/src/__tests__/continuation-delivery-provider-quota.test.ts
+server/src/__tests__/decision-wakeup.test.ts
+server/src/__tests__/disposition-repair.test.ts
+server/src/__tests__/ephemeral-migration.test.ts
+server/src/__tests__/health.test.ts
+server/src/__tests__/heartbeat-archived-company-guard.test.ts
+server/src/__tests__/heartbeat-auto-checkout.test.ts
+server/src/__tests__/heartbeat-dependency-scheduling.test.ts
+server/src/__tests__/heartbeat-lease-release-before-runner-attach.test.ts
+server/src/__tests__/heartbeat-list.test.ts
+server/src/__tests__/heartbeat-lock-release-on-reassignment.test.ts
+server/src/__tests__/issue-status-version-route-service.test.ts
+server/src/__tests__/queued-comment-consumption.test.ts
+server/src/__tests__/queued-run-dispatch-stacking.test.ts
