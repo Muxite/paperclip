@@ -55,7 +55,9 @@ const mockDbSelectWhere = vi.hoisted(() => vi.fn(() => ({
     }]).then(onFulfilled, onRejected),
 })));
 const mockDbSelectFrom = vi.hoisted(() => vi.fn((_table: unknown, _selection?: Record<string, unknown>): { where: (...args: never[]) => unknown } => ({ where: mockDbSelectWhere })));
-const mockDbSelect = vi.hoisted(() => vi.fn((_selection?: Record<string, unknown>) => ({ from: mockDbSelectFrom })));
+const mockDbSelect = vi.hoisted(() => vi.fn((_selection?: Record<string, unknown>): {
+  from: (table: unknown) => { where: (...args: never[]) => unknown };
+} => ({ from: mockDbSelectFrom })));
 const mockDb = vi.hoisted(() => ({
   select: mockDbSelect,
   transaction: vi.fn(async (callback: (tx: { select: typeof mockDbSelect }) => Promise<unknown>) =>
