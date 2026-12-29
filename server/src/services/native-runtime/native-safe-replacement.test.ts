@@ -42,6 +42,8 @@ import {
   documents,
   documentRevisions,
   issues,
+  museAgentBindings,
+  museRunnerAssignments,
   nativeRunFinalizations,
 } from "@paperclipai/db";
 import {
@@ -144,6 +146,25 @@ const support = externalDatabaseUrl
       });
       return { companyId, agentId, issueId, runId };
     }
+    it.each([{ claimed: false, successors: 1 }, { claimed: true, successors: 0 }])(
+      "asks Muse again only when it never took the question (claimed=$claimed)", async ({ claimed, successors }) => {
+        const source = await seed();
+        await db.update(heartbeatRuns).set({ driverKind: "muse_external", runnerProfileJson: { recoveryEventInventoryVersion: 1,
+          nativeExecutionInput: { provider: { kind: "muse" }, workspace: { access: "none", cwd: null } } } }).where(eq(heartbeatRuns.id, source.runId));
+        await db.update(nativeRunFinalizations).set({ failureDetail: { originalFailureCode: "muse_assignment_expired" } })
+          .where(eq(nativeRunFinalizations.runId, source.runId));
+        const [binding] = await db.insert(museAgentBindings).values({ companyId: source.companyId, agentId: source.agentId, operatorId: "owner" }).returning();
+        await db.insert(museRunnerAssignments).values({ companyId: source.companyId, bindingId: binding!.id, bindingGeneration: 1, runId: source.runId,
+          agentId: source.agentId, normalizedSessionId: "s", turnId: "t", controllerGeneration: 1, catalogDigest: "c", status: "fenced", projection: {},
+          acceptBy: new Date(), expiresAt: new Date(), claimedAt: claimed ? new Date() : null });
+        await reconcileSafeNativeReplacements(db);
+        await reconcileSafeNativeReplacements(db);
+        const next = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, source.runId));
+        expect(next).toHaveLength(successors);
+        const [old] = await db.select().from(nativeRunFinalizations).where(eq(nativeRunFinalizations.runId, source.runId));
+        if (claimed) expect(old!.failureDetail).toMatchObject({ replacementDenied: "provider_effect_inventory_unavailable" });
+        else expect(next[0]).toMatchObject({ status: "scheduled_retry", agentId: source.agentId });
+      });
     it.each(["verified", "unproven", "unknown_action"] as const)(
       "preserves saved work and a queued request at a controlled recovery boundary (%s)",
       async (mode) => {

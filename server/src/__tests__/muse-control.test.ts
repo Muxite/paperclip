@@ -24,6 +24,7 @@ import { museIdentity, museCredentialHash } from "../services/muse-identity.js";
 import * as museIdentityModule from "../services/muse-identity.js";
 import { museTransportRoutes, museBoardRoutes } from "../routes/muse.js";
 import { openMuseRunForAgent } from "../automax/muse-release.js";
+import { museNeverAccepted } from "../automax/muse-unaccepted.js";
 import { projectRoutes } from "../routes/projects.js";
 import { activityRoutes } from "../routes/activity.js";
 import * as activityLogModule from "../services/activity-log.js";
@@ -1613,6 +1614,56 @@ describe("personal Muse control plane",()=>{
       await expect(db.transaction(tx=>withExternalAdmissionGuard(tx,f.company.id,f.agent.id,()=>assertNoExternalOverlap(tx,f.company.id,f.agent.id)))).resolves.toBeUndefined();
       const [log]=await db.select().from(activityLog).where(and(eq(activityLog.companyId,f.company.id),eq(activityLog.action,"muse.unfinished_operations_released")));
       expect(log).toMatchObject({actorId:f.operatorId,entityId:f.agent.id,details:{source:"session",operations:[expect.objectContaining({id:stuck.id,name:"read_current_wake_comments",kind:"read"})]}});
+    }finally{await f.detach();}
+  });
+  it("starts a question only while Muse is there, and a contact wakes the queue",async()=>{
+    const f=await fixture(),canStart=()=>f.broker.canStartNewWork(f.company.id,f.agent.id,f.binding.id);
+    expect(await canStart()).toBe(true);
+    await db.update(bindings).set({receiverContactAt:new Date(Date.now()-10*60_000)}).where(eq(bindings.id,f.binding.id));
+    expect(await canStart()).toBe(false);
+    const hints:string[]=[],stop=subscribeDatabaseWork(db,DELIVERY_QUEUES.queuedRunDispatch,event=>{if(event==="settled")hints.push(event);});
+    try {
+      // Nobody waits: a contact makes Muse present and leaves the queue alone.
+      await museReceiver(db).signal(f.binding.id);expect(await canStart()).toBe(true);
+      await new Promise(r=>setTimeout(r,50));expect(hints).toHaveLength(0);
+      await db.insert(heartbeatRuns).values({companyId:f.company.id,agentId:f.agent.id,status:"queued"});
+      await museReceiver(db).signal(f.binding.id);await vi.waitFor(()=>expect(hints).toHaveLength(1));
+      // The next poll comes 5 seconds later and does not wake it again.
+      await museReceiver(db).signal(f.binding.id);await new Promise(r=>setTimeout(r,50));expect(hints).toHaveLength(1);
+    }finally{stop();}
+    // Present but unusable: the question keeps waiting instead of failing.
+    await db.update(bindings).set({status:"connected"}).where(eq(bindings.id,f.binding.id));expect(await canStart()).toBe(false);
+  });
+  it.each([
+    {left:"get_task_context",status:"cancelled",effects:false,free:true},{left:"read_current_wake_comments",status:"cancelled",effects:true,free:true},
+    {left:"write_document",status:"cancelled",effects:true,free:false},{left:"check_and_change",status:"cancelled",effects:true,free:false},
+    {left:null,status:"cancelled",effects:false,free:true},{left:null,status:"cancelled",effects:true,free:false},
+    {left:"get_task_context",status:"running",effects:false,free:false},
+  ])("a lost run holds Muse only for what could have changed something: $left $status effects=$effects",async({left,status,effects,free})=>{
+    const f=await active(),admit=()=>db.transaction(tx=>withExternalAdmissionGuard(tx,f.company.id,f.agent.id,()=>assertNoExternalOverlap(tx,f.company.id,f.agent.id)));
+    try {
+      await f.broker.act(f.subject,{version:1,command:"accept",assignmentId:f.assignment.id,requestId:randomUUID()});
+      if(left)await db.insert(operations).values({companyId:f.company.id,assignmentId:f.assignment.id,requestId:randomUUID(),digest:"left",command:{action:"tool",input:{name:left}},status:"pending"});
+      await f.port.dispatch({sourceEventId:randomUUID(),payload:{kind:"authority_revoked",binding:f.ref}});
+      await db.update(heartbeatRuns).set({status}).where(eq(heartbeatRuns.id,f.runId));
+      await db.update(externalAgentHolds).set({nativeEffectsUnknown:effects}).where(eq(externalAgentHolds.assignmentId,f.assignment.id));
+      await expect(admit()).rejects.toMatchObject({details:{code:"external_agent_overlap"}});
+      vi.stubEnv("AUTOMAX_MUSE_LOST_RUN","continue");
+      if(free)await expect(admit()).resolves.toBeUndefined();else await expect(admit()).rejects.toMatchObject({details:{code:"external_agent_overlap"}});
+      // The record stays, and the old run still can't act.
+      expect((await db.select().from(externalAgentHolds).where(eq(externalAgentHolds.assignmentId,f.assignment.id)))[0].releasedAt).toBeNull();
+      await expect(f.broker.act(f.subject,{version:1,command:"progress",assignmentId:f.assignment.id,requestId:randomUUID(),text:"late"})).rejects.toThrow();
+    }finally{vi.unstubAllEnvs();await f.detach();}
+  });
+  it.each([
+    {claimed:false,operation:false,code:"muse_assignment_expired",proven:true},{claimed:true,operation:false,code:"muse_assignment_expired",proven:false},
+    {claimed:false,operation:true,code:"muse_assignment_expired",proven:false},{claimed:false,operation:false,code:"provider_turn_failed",proven:false},
+  ])("proves a question was never taken: claimed=$claimed operation=$operation $code",async({claimed,operation,code,proven})=>{
+    const f=await active();try {
+      if(claimed)await db.update(assignments).set({claimedAt:new Date()}).where(eq(assignments.id,f.assignment.id));
+      if(operation)await db.insert(operations).values({companyId:f.company.id,assignmentId:f.assignment.id,requestId:randomUUID(),digest:"op",command:{action:"accept"},status:"rejected"});
+      expect(await museNeverAccepted(db,{id:f.runId,companyId:f.company.id,driverKind:"muse_external"},{originalFailureCode:code})).toBe(proven);
+      expect(await museNeverAccepted(db,{id:randomUUID(),companyId:f.company.id,driverKind:"muse_external"},{originalFailureCode:code})).toBe(false);
     }finally{await f.detach();}
   });
   it.each([false,true])("excludes fenced historical answers from pending health while retaining stop barriers:effects=%s",async(nativeEffectsUnknown)=>{

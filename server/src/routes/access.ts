@@ -1,3 +1,4 @@
+import { ownerMakesKeysInBrowser } from "../automax/caller-rules.js"; // automax (AUT-952)
 import { notifyRetentionWork, writeJoinRequestChange } from "../services/retention-work-notifications.js";
 import { isPublicIpAddress, parseIpv4Address } from "../lib/ip-address.js";
 import { createAgentLifecycle } from "../services/agent-lifecycle.js";
@@ -2772,6 +2773,7 @@ export function accessRoutes(
 
   router.post(
     "/cli-auth/challenges/:id/approve",
+    ownerMakesKeysInBrowser,
     validate(resolveCliAuthChallengeSchema),
     async (req, res) => {
       const id = (req.params.id as string).trim();
@@ -2844,6 +2846,7 @@ export function accessRoutes(
 
   router.post(
     "/board-api-keys",
+    ownerMakesKeysInBrowser,
     validate(createBoardApiKeySchema),
     async (req, res) => {
       if (req.actor.type !== "board" || !req.actor.userId) {

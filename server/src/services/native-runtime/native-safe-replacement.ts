@@ -3,6 +3,7 @@ import { notifyNativeStatusReassessment } from "../native-status-reassessment-no
 import { notifyUnsafeWorkspaceExportRecovery } from "../unsafe-workspace-export-notifications.js";
 import { notifyExecutionRunWork } from "../execution-control-notifications.js";
 import { logger } from "../../middleware/logger.js";
+import { museNeverAccepted } from "../../automax/muse-unaccepted.js";
 import { createHash, randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
@@ -542,6 +543,7 @@ export async function reconcileSafeNativeReplacements(
       if (historicalListener && (!remoteWorkspace?.workspacePreserved || !remoteWorkspace.providerStopped || invocations.length)) continue;
       const noWorkspaceToSave = preClaim && !remoteWorkspace
         && run.runnerProfileJson?.nativeWorkspaceSync == null && nativeRunHasNoWorkspaceAccess(run);
+      const neverAccepted = await museNeverAccepted(db, run, coordinator.failureDetail);
       if (preClaim && (invocations.length || !noWorkspaceToSave
         && (!remoteWorkspace?.workspacePreserved || !remoteWorkspace.providerStopped))) continue;
       const completedInvocation = (row: typeof invocations[number]) =>
@@ -595,7 +597,7 @@ export async function reconcileSafeNativeReplacements(
           !processAlive(run.processPid) &&
           !processAlive(run.processGroupId ? -run.processGroupId : null) &&
           (remoteWorkspace?.providerStopped ?? true) && !leaseHeld,
-        workspacePreserved: noWorkspaceToSave || (remoteWorkspace ? remoteWorkspace.workspacePreserved :
+        workspacePreserved: noWorkspaceToSave || neverAccepted || (remoteWorkspace ? remoteWorkspace.workspacePreserved :
           typeof workspace.cwd === "string" &&
           (await stat(workspace.cwd).then(
             (s) => s.isDirectory(),
@@ -603,7 +605,7 @@ export async function reconcileSafeNativeReplacements(
           ))),
         historyComplete,
         effectInventoryComplete:
-          preClaim || Boolean(stoppedSession) || (record(run.runnerProfileJson).recoveryEventInventoryVersion === 1 &&
+          preClaim || neverAccepted || Boolean(stoppedSession) || (record(run.runnerProfileJson).recoveryEventInventoryVersion === 1 &&
           record(execution.provider).kind === "codex"),
         attempts: coordinator.attempt,
         invocations,

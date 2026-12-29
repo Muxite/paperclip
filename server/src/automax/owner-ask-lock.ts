@@ -24,7 +24,7 @@ const KIND_LINE = /\*\*Kind:\*\*/;
 export type LabelRef = { id: string; name: string };
 export type AskState = {
   id: string;
-  identifier: string;
+  identifier: string | null;
   status: string;
   assigneeUserId: string | null;
   assigneeAgentId: string | null;
@@ -61,8 +61,8 @@ export function ownerAskMoveRefusal(state: AskState, labelRefs: LabelRef[], move
 }
 
 /** The message an agent gets for any move on an open ask for the owner (the lock, the release route, the reopen path). */
-export function ownerAskRefusalText(identifier: string): string {
-  return `${identifier} is an ask for the owner, so only the owner can move, answer, close or cancel it. ` +
+export function ownerAskRefusalText(identifier: string | null): string {
+  return `${identifier ?? "This task"} is an ask for the owner, so only the owner can move, answer, close or cancel it. ` +
     "Agents may comment on it. Leave your task blocked on it. If the ask is no longer needed, run " +
     `scripts/ask-owner withdraw ${identifier} --because "<what you saw>".`;
 }

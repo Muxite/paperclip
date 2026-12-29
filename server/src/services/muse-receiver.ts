@@ -5,6 +5,8 @@ import { museAgentBindings as bindings, museMailboxItems as mailbox, museRunnerA
 import { assertMuseReceiverAuthority, assertMuseCurrentAuthority, inspectMuseConnectionCredential, museIdentity, museStopControlBoundaryIds, hasMuseStopControlAccess } from "./muse-identity.js";
 import { canConfigureAgentConnection } from "../modules/agent-lifecycle/index.js";
 import { HttpError } from "../errors.js";
+import { logger } from "../middleware/logger.js";
+import { noteMuseContact } from "../automax/muse-presence.js";
 const PERSISTENCE_LAG_MS=30_000;
 const instances=new WeakMap<Db,ReturnType<typeof createReceiver>>();
 export function museReceiver(db:Db) {let receiver=instances.get(db);if(!receiver){receiver=createReceiver(db);instances.set(db,receiver);}return receiver;}
@@ -106,7 +108,10 @@ function createReceiver(db:Db) {
       const reference = "sha256:" + createHash("sha256").update(`${current.id}:${current.generation}:${item.item.sourceEventId}:${attempt}`).digest("hex");
       return { version: 1 as const, signal: { reference } };
     });
-    if (contacted) recordPublicContact(contacted, Date.now());
+    if (contacted) {
+      recordPublicContact(contacted, Date.now());
+      await noteMuseContact(db, contacted).catch(err => logger.warn({ err }, "Muse is there, but the queue was not woken; the next contact tries again"));
+    }
     return result;
   }
   let timer:NodeJS.Timeout|undefined;

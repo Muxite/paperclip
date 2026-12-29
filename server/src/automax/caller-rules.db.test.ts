@@ -4,11 +4,12 @@ import express from "express";
 import { eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { approvals, companies, companyMemberships, createDb, issueLabels, issueThreadInteractions, issues, labels } from "@paperclipai/db";
+import { approvals, authUsers, boardApiKeys, companies, companyMemberships, createDb, issueLabels, issueThreadInteractions, issues, labels } from "@paperclipai/db";
 import { startEmbeddedPostgresTestDatabase } from "../__tests__/helpers/embedded-postgres.js";
 import { errorHandler } from "../middleware/index.js";
 import { approvalRoutes } from "../routes/approvals.js";
 import { issueRoutes } from "../routes/issues.js";
+import { accessRoutes } from "../routes/access.js";
 import { callerRules, heldBackFromOwner, OWNER_DECISION_PATHS } from "./caller-rules.js";
 
 const saved = process.env.AUTOMAX_CALLER_RULES;
@@ -24,6 +25,7 @@ describe("only a browser speaks for the owner (AUT-952)", () => {
     tempDb = await startEmbeddedPostgresTestDatabase("paperclip-caller-rules-");
     db = createDb(tempDb.connectionString);
     await db.insert(companies).values({ id: companyId, name: "CR", issuePrefix: "CR", requireBoardApprovalForNewAgents: false });
+    await db.insert(authUsers).values({ id: owner, name: "Owner", email: "owner@example.test", createdAt: new Date(), updatedAt: new Date() });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: owner, status: "active", membershipRole: "admin" });
     await db.insert(labels).values({ id: askLabel, companyId, name: "owner-ask", color: "#000000" });
   }, 60_000);
@@ -39,7 +41,8 @@ describe("only a browser speaks for the owner (AUT-952)", () => {
         memberships: [{ companyId, membershipRole: "admin", status: "active" }] } as never;
       next();
     });
-    server.use("/api", issueRoutes(db, {} as any), approvalRoutes(db));
+    server.use("/api", issueRoutes(db, {} as any), approvalRoutes(db),
+      accessRoutes(db, { deploymentMode: "authenticated", deploymentExposure: "private", bindHost: "127.0.0.1", allowedHostnames: [] }));
     server.use(errorHandler);
     return server;
   }
@@ -50,6 +53,20 @@ describe("only a browser speaks for the owner (AUT-952)", () => {
     return id;
   }
   const status = async (id: string) => (await db.select().from(issues).where(eq(issues.id, id)))[0]!.status;
+
+  it("a key can't make a key or approve one; the owner's browser can make one", async () => {
+    const make = (source: string) => request(as(source)).post("/api/board-api-keys").send({ name: "timers" });
+    const approve = (source: string) => request(as(source)).post(`/api/cli-auth/challenges/${randomUUID()}/approve`).send({ token: "x".repeat(32) });
+    for (const refused of [await make("board_key"), await approve("board_key"), await make("mcp_oauth")]) {
+      expect(refused.status).toBe(403);
+      expect(refused.body.details).toMatchObject({ code: "owner_browser_only" });
+    }
+    expect(await db.select().from(boardApiKeys)).toHaveLength(0);
+    expect((await make("session")).status).toBe(201);
+    expect(await db.select().from(boardApiKeys)).toHaveLength(1);
+    // The browser gets past the rule and is told that this link doesn't exist.
+    expect((await approve("session")).body.details?.code).not.toBe("owner_browser_only");
+  }, 60_000);
 
   it("a key can't close a question for the owner; the owner's browser can", async () => {
     const id = await task(true);

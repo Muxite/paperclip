@@ -11,7 +11,8 @@ import { agents, companies, projects, activityLog, heartbeatRuns, issues, issueC
 import { MUSE_TICKET_TTL_MS, MUSE_CLEANUP_TTL_MS, MUSE_RESOURCE_PATH, museStopBoundarySchema, MUSE_ASSET_VERSION, type AgentConnectionSubject, type MuseBinding, type MuseCommand,
   type MuseQuery, type MusePairing, type MuseStopBoundary, type MuseQualificationEvidence, type MuseQualificationBeginResult, museDetectorCleanupAttestationSchema, type MuseDetectorCleanupEvidence, type MuseDetectorCleanupAttestationInput } from "@paperclipai/shared";
 import { externalOperationDigest, parsePaperclipQuestionSet, type MuseBindingSnapshot, type ExternalProviderPort, type ExternalProviderOperation } from "../../vendor/paperclip-runner/index.js";
-import { conflict, forbidden, notFound, unprocessable } from "../../errors.js";
+import { HttpError, conflict, forbidden, notFound, unprocessable } from "../../errors.js";
+import { musePresent } from "../../automax/muse-presence.js";
 import { museIdentity, museCredentialHash, assertMuseCurrentAuthority, assertMuseSubjectCredential, inspectMuseConnectionCredential, assertMuseCleanupCredential, museCleanupBoundaryIds, assertMuseDisabledStopControlCredential, museStopControlBoundaryIds } from "../../services/muse-identity.js";
 import { instanceSettingsService } from "../../services/instance-settings.js";
 import { updateAgentConfigurationInTransaction } from "../../services/agent-configuration-transaction.js";
@@ -211,6 +212,12 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
         liveAssignments:live.length,uncertainOperations:unknown.length,pendingInputs:pending.length,unfinishedOperations:unknown.map((o):MuseUnfinishedOperation=>({id:o.id,assignmentId:o.assignmentId,status:o.status,createdAt:o.createdAt.toISOString(),...describeUnfinishedOperation(o.command)})),
         cleanup:{detectorEvidence:cleanupEvidence,attestationEligible:detectorAttestationEligible(b)&&(!cleanupEvidence||staleWorkerDetectorEvidence(b,cleanupEvidence)),hookScript:detectorHook(b),authenticatedAfterRevocation:!b.grantId,detectorRemovalRequested:!!b.detectorRemovalRequestedAt,pending:!!b.cleanupExpiresAt&&b.cleanupExpiresAt>new Date()&&(!b.detectorRemovedAt||!!stop),detectorRemoved:!!b.detectorRemovedAt,workerQuiescenceReported:!!stop?.workerReportedAt,expiresAt:b.grantId?null:iso(b.cleanupExpiresAt)},
         stop:{status:!stop?.stopBoundary?"none":stop.operatorAttestedAt?"operator_attested":stop.workerReportedAt?"worker_reported":"cannot_confirm",nativeEffectsUnknown:!!stop?.nativeEffectsUnknown,boundary:stop?.stopBoundary??null,bindingRevision:stopBinding?.revision??null}};
+    },
+    /** automax (docs/MUSE.md, rule 1): false keeps the run queued, without a clock, until Muse is there and usable. */
+    async canStartNewWork(companyId:string,agentId:string,bindingId:string):Promise<boolean> {
+      if(!await musePresent(db,companyId,agentId))return false;
+      try {await this.snapshot(companyId,agentId,bindingId);return true;}
+      catch(error) {if(error instanceof HttpError)return false;throw error;}
     },
     async snapshot(companyId:string,agentId:string,bindingId:string):Promise<MuseBindingSnapshot> {
       if(!await identity.enabled())throw forbidden("Muse is disabled for new work.");

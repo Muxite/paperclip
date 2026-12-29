@@ -172,6 +172,11 @@ export const MUSE_NATIVE_OPERATIONS = new Set([
   "list_agents", "get_agent", "list_approvals", "get_approval", "get_approval_context", "read_current_wake_comments", "resolve_review",
 ]);
 
+/** automax (docs/MUSE.md, rule 3): a Muse operation that can't have changed anything, by the catalogs' own classification. */
+export function museOperationOnlyReads(operation: string): boolean {
+  return MUSE_NATIVE_OPERATIONS.has(operation) && RECOVERABLE_READ_OPERATIONS.has(operation);
+}
+
 const NATIVE_REVIEW_READ_TOOLS = new Set([
   "get_task_context", "get_task_history", "list_documents", "read_document", "list_document_revisions",
 ]);

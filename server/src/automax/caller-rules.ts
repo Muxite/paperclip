@@ -38,3 +38,9 @@ export function ownerDecidesInBrowser(req: Request, _res: Response, next: NextFu
   next(forbidden("Only the owner decides this, signed in with a browser. A key can't answer, accept, reject or approve for them. " +
     "Leave the question open, or write a comment.", { code: "owner_browser_only" }));
 }
+
+/** A key that can approve or make another key never really ends, and its successor carries no trace of a person. */
+export function ownerMakesKeysInBrowser(req: Request, _res: Response, next: NextFunction) {
+  if (!heldBackFromOwner(req.actor, `${req.method} ${req.path}`)) return next();
+  next(forbidden("Only the owner makes or renews a key, signed in with a browser. Send them the approval link.", { code: "owner_browser_only" }));
+}
