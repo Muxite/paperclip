@@ -19,6 +19,7 @@ import { ISSUE_SUMMARIES_MAX_IDS, issueChatBootstrapQuerySchema, issueSummariesQ
 import { readIssueChatBootstrapItems } from "../services/issue-chat-bootstrap.js";
 import { registerIssueDocumentBatchRoute } from "./issue-document-batch.js";
 import { registerAxIssueSummariesRoute } from "../automax/issue-summaries.js"; // automax patch
+import { heldBackFromOwner, OWNER_DECISION_PATHS, ownerDecidesInBrowser } from "../automax/caller-rules.js"; // automax patch (AUT-952)
 import { activeAgentIn, assertOwnerAskMoveAllowed, HAND_OVER_LABEL, isOwnerAskNow, OWNER_ASK_LABEL, ownerAskConflict, ownerAskLabels, ownerAskRefusalText, ownerAskReleaseBody, ownerAskReleaseRefusal, rerouteLabelIds } from "../automax/owner-ask-lock.js"; // automax patch (AUT-844)
 import { issueRunPresenceService } from "../services/issue-run-presence.js";
 import { activityService } from "../services/activity.js";
@@ -3675,6 +3676,7 @@ export function issueRoutes(
   } = {},
 ) {
   const router = Router();
+  router.post(OWNER_DECISION_PATHS.interactions, ownerDecidesInBrowser); // automax patch (AUT-952)
   const svc = issueService(db);
   const runRedactions = createRunSecretRedactionRegistry(db);
   const access = accessService(db);
@@ -14629,7 +14631,7 @@ export function issueRoutes(
       if (!existing) return;
       if (!(await assertIssueReadAllowed(req, res, existing))) return;
       // automax patch (AUT-844): checked before a run is stopped for this change.
-      await assertOwnerAskMoveAllowed(db, existing, req.body, req.actor.type === "agent");
+      await assertOwnerAskMoveAllowed(db, existing, req.body, () => req.actor.type === "agent" || heldBackFromOwner(req.actor, "move a question for the owner"));
       const nativeStageApproval = await assertNativeRunKeepsOwnExecutionLock(req, existing, req.body.status, { allowStageApproval: true });
       if (req.body.expectedStatusVersion !== undefined && (
         existing.statusVersion !== req.body.expectedStatusVersion || existing.status !== "backlog"
@@ -14970,7 +14972,7 @@ export function issueRoutes(
           actorId: actor.actorId,
         });
       // automax patch (AUT-844): an agent's comment on an open ask for the owner posts, but does not move it.
-      const ownerAskCommentLocked = actor.actorType === "agent" && await isOwnerAskNow(db, existing);
+      const ownerAskCommentLocked = await isOwnerAskNow(db, existing) && (actor.actorType === "agent" || heldBackFromOwner(req.actor, "move a question by comment"));
       const effectiveMoveToTodoRequested =
         !ownerAskCommentLocked &&
         !assigneeSelfCommentOnTerminal &&
@@ -17105,7 +17107,7 @@ export function issueRoutes(
     if (!existing) return;
     if (!(await assertAgentIssueMutationAllowed(req, res, existing))) return;
     // automax patch (AUT-844): deleting an open ask for the owner removes the owner's question; only the owner may.
-    if (req.actor.type === "agent" && await isOwnerAskNow(db, existing)) throw ownerAskConflict(ownerAskRefusalText(existing.identifier));
+    if (await isOwnerAskNow(db, existing) && (req.actor.type === "agent" || heldBackFromOwner(req.actor, "act on a question for the owner"))) throw ownerAskConflict(ownerAskRefusalText(existing.identifier));
     const attachments = await svc.listAttachments(id);
 
     const issue = await svc.remove(id, req.actor.type === "agent" ? req.actor.agentId : null);
@@ -17172,7 +17174,7 @@ export function issueRoutes(
       );
       if (!issue) return;
       // automax patch (AUT-844): an agent may not take an open ask for the owner.
-      await assertOwnerAskMoveAllowed(db, issue, { assigneeAgentId: req.body.agentId }, req.actor.type === "agent");
+      await assertOwnerAskMoveAllowed(db, issue, { assigneeAgentId: req.body.agentId }, () => req.actor.type === "agent" || heldBackFromOwner(req.actor, "take a question for the owner"));
 
       if (issue.projectId) {
         const project = await projectsSvc.getById(issue.projectId);
@@ -17336,7 +17338,7 @@ export function issueRoutes(
     }
     const agentId = req.actor.type === "agent" ? req.actor.agentId : null;
     const runId = req.actor.type === "agent" ? (req.actor.runId ?? null) : null;
-    const userId = req.actor.type === "user" ? (req.actor.userId ?? null) : null;
+    const userId = req.actor.type === "board" ? (req.actor.userId ?? null) : null;
     const move = body.action === "withdraw"
       ? { status: "cancelled" }
       : { status: "todo", assigneeUserId: null, assigneeAgentId: body.toAgentId!,
@@ -17383,7 +17385,7 @@ export function issueRoutes(
     if (!existing) return;
     if (!(await assertAgentIssueMutationAllowed(req, res, existing))) return;
     // automax patch (AUT-844): releasing can move an ask's status (in_progress -> todo); an ask for the owner is not an agent's to release.
-    if (req.actor.type === "agent" && await isOwnerAskNow(db, existing)) throw ownerAskConflict(ownerAskRefusalText(existing.identifier));
+    if (await isOwnerAskNow(db, existing) && (req.actor.type === "agent" || heldBackFromOwner(req.actor, "act on a question for the owner"))) throw ownerAskConflict(ownerAskRefusalText(existing.identifier));
     const actorRunId = requireAgentRunId(req, res);
     if (req.actor.type === "agent" && !actorRunId) return;
 
@@ -19632,7 +19634,7 @@ export function issueRoutes(
           actorId: actor.actorId,
         });
       // automax patch (AUT-844): an agent's comment on an open ask for the owner posts, but does not move it.
-      const ownerAskCommentLocked = actor.actorType === "agent" && await isOwnerAskNow(db, issue);
+      const ownerAskCommentLocked = await isOwnerAskNow(db, issue) && (actor.actorType === "agent" || heldBackFromOwner(req.actor, "move a question by comment"));
       const effectiveMoveToTodoRequested =
         !ownerAskCommentLocked &&
         !assigneeSelfCommentOnTerminal &&

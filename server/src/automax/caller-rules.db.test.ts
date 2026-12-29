@@ -1,0 +1,103 @@
+// automax (AUT-952, step 1): a key of the owner's account can't answer, close or approve for the owner; the browser can.
+import { randomUUID } from "node:crypto";
+import express from "express";
+import { eq } from "drizzle-orm";
+import request from "supertest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { approvals, companies, companyMemberships, createDb, issueLabels, issueThreadInteractions, issues, labels } from "@paperclipai/db";
+import { startEmbeddedPostgresTestDatabase } from "../__tests__/helpers/embedded-postgres.js";
+import { errorHandler } from "../middleware/index.js";
+import { approvalRoutes } from "../routes/approvals.js";
+import { issueRoutes } from "../routes/issues.js";
+import { callerRules, heldBackFromOwner, OWNER_DECISION_PATHS } from "./caller-rules.js";
+
+const saved = process.env.AUTOMAX_CALLER_RULES;
+const owner = "owner-user";
+
+describe("only a browser speaks for the owner (AUT-952)", () => {
+  let db!: ReturnType<typeof createDb>;
+  let tempDb!: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
+  const companyId = randomUUID();
+  const askLabel = randomUUID();
+
+  beforeAll(async () => {
+    tempDb = await startEmbeddedPostgresTestDatabase("paperclip-caller-rules-");
+    db = createDb(tempDb.connectionString);
+    await db.insert(companies).values({ id: companyId, name: "CR", issuePrefix: "CR", requireBoardApprovalForNewAgents: false });
+    await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: owner, status: "active", membershipRole: "admin" });
+    await db.insert(labels).values({ id: askLabel, companyId, name: "owner-ask", color: "#000000" });
+  }, 60_000);
+  afterAll(async () => { await tempDb?.cleanup(); });
+  beforeEach(() => { process.env.AUTOMAX_CALLER_RULES = "on"; });
+  afterEach(() => { if (saved === undefined) delete process.env.AUTOMAX_CALLER_RULES; else process.env.AUTOMAX_CALLER_RULES = saved; });
+
+  function as(source: string) {
+    const server = express();
+    server.use(express.json());
+    server.use((req, _res, next) => {
+      req.actor = { type: "board", userId: owner, companyIds: [companyId], isInstanceAdmin: false, source,
+        memberships: [{ companyId, membershipRole: "admin", status: "active" }] } as never;
+      next();
+    });
+    server.use("/api", issueRoutes(db, {} as any), approvalRoutes(db));
+    server.use(errorHandler);
+    return server;
+  }
+  async function task(ask: boolean) {
+    const id = randomUUID();
+    await db.insert(issues).values({ id, companyId, identifier: `CR-${id.slice(0, 6)}`, title: "Question", status: "todo", assigneeUserId: owner });
+    if (ask) await db.insert(issueLabels).values({ issueId: id, labelId: askLabel, companyId });
+    return id;
+  }
+  const status = async (id: string) => (await db.select().from(issues).where(eq(issues.id, id)))[0]!.status;
+
+  it("a key can't close a question for the owner; the owner's browser can", async () => {
+    const id = await task(true);
+    expect((await request(as("board_key")).patch(`/api/issues/${id}`).send({ status: "done" })).status).toBe(409);
+    expect(await status(id)).toBe("todo");
+    expect((await request(as("session")).patch(`/api/issues/${id}`).send({ status: "done" })).status).toBe(200);
+    expect(await status(id)).toBe("done");
+  }, 60_000);
+
+  it("a key still does ordinary work, comments on a question without moving it, and withdraws one that is not needed", async () => {
+    const plain = await task(false);
+    expect((await request(as("board_key")).patch(`/api/issues/${plain}`).send({ status: "done" })).status).toBe(200);
+    const id = await task(true);
+    expect((await request(as("board_key")).post(`/api/issues/${id}/comments`).send({ body: "A note." })).status).toBe(201);
+    expect(await status(id)).toBe("todo");
+    const release = await request(as("board_key")).post(`/api/issues/${id}/owner-ask/release`)
+      .send({ action: "withdraw", reason: "the build went live by itself at 10:00 UTC" });
+    expect(release.status).toBe(200);
+    expect(await status(id)).toBe("cancelled");
+  }, 60_000);
+
+  it("a key decides no card and no approval, and nothing changes", async () => {
+    const id = await task(false);
+    const [card] = await db.insert(issueThreadInteractions).values({ companyId, issueId: id, kind: "request_confirmation", status: "pending",
+      payload: { version: 1, prompt: "Go ahead?" } } as never).returning();
+    const [approval] = await db.insert(approvals).values({ companyId, type: "request_board_approval", status: "pending", payload: {} }).returning();
+    for (const path of OWNER_DECISION_PATHS.interactions) {
+      const res = await request(as("board_key")).post(`/api${path.replace(":id", id).replace(":interactionId", card!.id)}`).send({});
+      expect([path, res.status]).toEqual([path, 403]);
+    }
+    for (const path of OWNER_DECISION_PATHS.approvals) {
+      const res = await request(as("board_key")).post(`/api${path.replace(":id", approval!.id)}`).send({});
+      expect([path, res.status]).toEqual([path, 403]);
+    }
+    expect((await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, card!.id)))[0]!.status).toBe("pending");
+    expect((await db.select().from(approvals).where(eq(approvals.id, approval!.id)))[0]!.status).toBe("pending");
+    expect((await request(as("session")).post(`/api/approvals/${approval!.id}/reject`).send({})).status).toBe(200);
+  }, 60_000);
+
+  it("watch and off refuse nothing, and agents and the browser are never held back here", async () => {
+    for (const mode of ["watch", "off", undefined]) {
+      if (mode) process.env.AUTOMAX_CALLER_RULES = mode; else delete process.env.AUTOMAX_CALLER_RULES;
+      const id = await task(true);
+      expect((await request(as("board_key")).patch(`/api/issues/${id}`).send({ status: "done" })).status).toBe(200);
+    }
+    expect(callerRules({ AUTOMAX_CALLER_RULES: "yes" })).toBe("off");
+    process.env.AUTOMAX_CALLER_RULES = "on";
+    expect(heldBackFromOwner({ type: "agent", source: "agent_jwt" }, "x")).toBe(false);
+    expect(heldBackFromOwner({ type: "board", source: "session" }, "x")).toBe(false);
+  }, 60_000);
+});

@@ -1,3 +1,4 @@
+import { OWNER_DECISION_PATHS, ownerDecidesInBrowser } from "../automax/caller-rules.js"; // automax patch (AUT-952)
 import { Router, type Request } from "express";
 import { eq } from "drizzle-orm";
 import { heartbeatRuns, type Db } from "@paperclipai/db";
@@ -299,6 +300,7 @@ export function approvalRoutes(
   options: { pluginWorkerManager?: PluginWorkerManager } = {},
 ) {
   const router = Router();
+  router.post(OWNER_DECISION_PATHS.approvals, ownerDecidesInBrowser); // automax patch (AUT-952)
   router.param("id", async (req, res, next, id) => {
     try {
       if (!(await canActorReadApproval(db, req.actor, id))) {
