@@ -701,7 +701,7 @@ export function toolGatewayRoutes(db: Db, toolGateway: ToolGatewayService) {
       const actor = getActorInfo(req);
       const actionRequest = await toolGateway.approveActionRequest({
         companyId,
-        actionRequestId: req.params.id,
+        actionRequestId: req.params.id as string,
         rememberAction: body.rememberAction,
         actor: {
           agentId: actor.agentId,
