@@ -150,3 +150,31 @@ describe("a newer round takes over from the one it overtakes (AUT-825)", () => {
     expect(state.tried).toEqual(["round-own"]);
   });
 });
+
+describe("a round that finds the host full stops there (AUT-1235)", () => {
+  it("a slot taken by the newer round from the top is not offered again to an agent further down", async () => {
+    let state: "open" | "leads-only" | "full" = "open";
+    const tried: string[] = [];
+    await offerSlotInOrder(["agent-a", "agent-b", "agent-c"], { emptyValue: "none", hostSlots: async () => state,
+      dispatch: async agentId => {
+        tried.push(agentId);
+        if (agentId === "agent-a") state = "full"; // the newer round's pass for A claimed the freed slot
+        return agentId;
+      } });
+    expect(tried).toEqual(["agent-a"]);
+  });
+
+  it("when only the shared slots are full, leads are still offered the reserved slot", async () => {
+    const tried: string[] = [];
+    await offerSlotInOrder(["eng-1", "lead", "eng-2"], { emptyValue: "none", hostSlots: async () => "leads-only",
+      leadAgentIds: new Set(["lead"]), dispatch: async agentId => { tried.push(agentId); return agentId; } });
+    expect(tried).toEqual(["lead"]);
+  });
+
+  it("the agents in `always` still get their pass on a full host", async () => {
+    const tried: string[] = [];
+    await offerSlotInOrder(["a", "own"], { emptyValue: "none", ownAgentId: "own", always: ["own"], hostSlots: async () => "full",
+      dispatch: async agentId => { tried.push(agentId); return agentId; } });
+    expect(tried).toEqual(["own"]);
+  });
+});

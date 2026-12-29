@@ -7,6 +7,7 @@ import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { issueRunPriorityRank } from "../services/heartbeat/queued-run-line.js";
 import { logger } from "../middleware/logger.js";
 import { isAgentDispatchActive } from "../services/agent-start-lock.js";
+import { automaxHostSlotState, automaxLeadAgentIds, type HostSlotState } from "./host-run-cap.js";
 
 export const SLOT_ORDER_HOUR_MS = 60 * 60_000;
 
@@ -123,18 +124,34 @@ export function beginSlotRound(input: { everyAgent: boolean }): SlotRound {
  * that ends inside another agent's claim), so the offer does not. For that reason `ownAgentId`'s result is the
  * `emptyValue` when its pass is busy. Another agent's failed pass is logged and the offer goes on; the own agent's error
  * is rethrown after the others have been tried. A superseded round stops, except for the agents in `always`.
+ * `hostSlots` (AUT-1235): read before each agent. `full`: the round stops, since a run that ended 0.1 s ago has already
+ * been given its slot by the newer round from the top, and going on down the old list would hand a later slot to an agent
+ * far down. `leads-only`: only `leadAgentIds` are offered. The agents in `always` still get their pass.
  */
 export async function offerSlotInOrder<T>(order: readonly string[], input: {
   ownAgentId?: string;
   round?: SlotRound;
   always?: readonly string[];
+  hostSlots?: () => Promise<HostSlotState>;
+  leadAgentIds?: ReadonlySet<string>;
   dispatch: (agentId: string) => Promise<T>;
   emptyValue: T;
 }): Promise<T> {
   let own: T = input.emptyValue;
   let ownError: { err: unknown } | null = null;
+  let hostFull = false;
   for (const agentId of order) {
-    if (input.round?.superseded() && !input.always?.includes(agentId)) continue;
+    const always = input.always?.includes(agentId) ?? false;
+    if (input.round?.superseded() && !always) continue;
+    if (hostFull && !always) continue;
+    if (input.hostSlots && !always) {
+      const slots = await input.hostSlots().catch((err: unknown) => {
+        logger.warn({ err }, "automax slot offer: the host's slots could not be read; the offer goes on");
+        return "open" as HostSlotState;
+      });
+      if (slots === "full") { hostFull = true; continue; }
+      if (slots === "leads-only" && !input.leadAgentIds?.has(agentId)) continue;
+    }
     if (isAgentDispatchActive(agentId)) {
       void input.dispatch(agentId).catch(err => logger.warn({ err, agentId },
         "automax slot offer: a busy agent's queued-run pass failed; its next pass offers again"));
@@ -172,6 +189,7 @@ export async function offerFreeSlotInUrgencyOrder<T>(db: Db, input: {
   });
   // Not in the read order: no newer round would reach the own agent either, so its pass runs even when superseded.
   const listed = ordered.includes(input.ownAgentId);
+  const leadAgentIds = await automaxLeadAgentIds(db).catch(() => new Set<string>());
   return offerSlotInOrder(listed ? ordered : [...ordered, input.ownAgentId], { ownAgentId: input.ownAgentId, round,
-    always: listed ? [] : [input.ownAgentId], dispatch: input.dispatch, emptyValue: input.emptyValue });
+    hostSlots: () => automaxHostSlotState(db), leadAgentIds, always: listed ? [] : [input.ownAgentId], dispatch: input.dispatch, emptyValue: input.emptyValue });
 }

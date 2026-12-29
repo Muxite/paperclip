@@ -67,3 +67,29 @@ export async function assertAutomaxHostRunSlotFree(tx: Tx, run: { agentId: strin
   const long = Number(longRow?.count ?? 0);
   if (long >= limit - reserved) throw full(long, limit - reserved);
 }
+
+/** What a round of slot offers may do now: `full` nothing starts; `leads-only` only a lead's short run does (the shared slots are taken). */
+export type HostSlotState = "open" | "leads-only" | "full";
+
+/** The host's slots as a claim would find them (AUT-1235): the same counts as {@link assertAutomaxHostRunSlotFree}, without a claiming run. */
+export async function automaxHostSlotState(tx: Tx, env: NodeJS.ProcessEnv = process.env): Promise<HostSlotState> {
+  const limit = automaxMaxLocalRuns(env);
+  if (!limit) return "open";
+  const host = automaxLocalHost(env);
+  const count = async (extra?: SQL) => {
+    const [row] = await tx.select({ count: sql<number>`count(*)::int` }).from(heartbeatRuns)
+      .innerJoin(agents, eq(agents.id, heartbeatRuns.agentId))
+      .where(and(eq(heartbeatRuns.status, "running"), runsOnThisHostSql(host), extra));
+    return Number(row?.count ?? 0);
+  };
+  if (await count() >= limit) return "full";
+  const reserved = automaxReservedLocalRuns(limit, env);
+  if (reserved === 0) return "open";
+  return await count(notInArray(agents.role, [...AUTOMAX_SHORT_RUN_ROLES])) >= limit - reserved ? "leads-only" : "open";
+}
+
+/** Agents whose runs are short dispatch runs: the only ones that may take the reserved slot. */
+export async function automaxLeadAgentIds(tx: Tx): Promise<Set<string>> {
+  const rows: { id: string }[] = await tx.select({ id: agents.id }).from(agents).where(inArray(agents.role, [...AUTOMAX_SHORT_RUN_ROLES]));
+  return new Set(rows.map(row => row.id));
+}

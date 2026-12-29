@@ -171,6 +171,7 @@ import {
 import { logActivity, publishActivity, type ActivityPublication } from "../activity-log.js";
 import { noteExternalAdmissionHeld } from "../../automax/admission-held.js";
 import { automaxMaxLocalRuns } from "../../automax/host-run-cap.js"; // automax patch (AUT-755)
+import { automaxHostSlotState, automaxLeadAgentIds } from "../../automax/host-run-cap.js"; // automax patch (AUT-1235)
 import { automaxSlotOrder, beginSlotRound, offerFreeSlotInUrgencyOrder, offerSlotInOrder } from "../../automax/slot-order.js"; // automax patch (AUT-755)
 import { reviewTurnBelongsToAgent } from "../../automax/review-continuation.js"; // automax patch (AUT-825)
 import {
@@ -2393,7 +2394,8 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
         listDependencyReadiness: (companyId, issueIds) => issuesSvc.listDependencyReadiness(companyId, issueIds) })
         .catch((err: unknown) => { logger.warn({ err }, "automax slot order read failed; the drain uses query order"); return null; });
       if (ordered) {
-        await offerSlotInOrder(ordered, { emptyValue: [], round,
+        await offerSlotInOrder(ordered, { emptyValue: [], round, hostSlots: () => automaxHostSlotState(db),
+          leadAgentIds: await automaxLeadAgentIds(db).catch(() => new Set<string>()),
           dispatch: (agentId) => requestQueuedDispatch(agentId, { attachSetupRequest: true, retryRefused: true,
             continuesChain: false, triedRunIds: new Set() }) });
         return;
