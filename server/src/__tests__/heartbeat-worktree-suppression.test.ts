@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import {
   costEvents,
@@ -230,6 +230,40 @@ describeEmbeddedPostgres("heartbeat worktree suppression", () => {
       heartbeatSkip: { reason: "worktree_instance" },
     });
   });
+
+  // automax (AUT-1028): the standby host takes comments while the main host is away, and the main host runs them later.
+  it.each([
+    ["keeps", "1", { PAPERCLIP_IN_WORKTREE: "1" }, "queued"],
+    ["skips without the variable", undefined, { PAPERCLIP_IN_WORKTREE: "1" }, null],
+    ["still skips during a restore", "1", { PAPERCLIP_RESTORE_IN_PROGRESS: "1" }, null],
+  ])("a comment on a task in review on a standby copy: %s the wake and starts nothing", async (_name, hold, runtimeEnv, expected) => {
+    const { agentId, issueId } = await insertAgentAndIssue();
+    await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, issueId));
+    const saved = process.env.AUTOMAX_HOLD_WAKES;
+    if (hold) process.env.AUTOMAX_HOLD_WAKES = hold; else delete process.env.AUTOMAX_HOLD_WAKES;
+    try {
+      const heartbeat = heartbeatService(db, { runtimeEnv });
+      const run = await heartbeat.wakeup(agentId, {
+        source: "automation", triggerDetail: "system", reason: "issue_commented", payload: { issueId },
+        contextSnapshot: { issueId, wakeReason: "issue_commented", skipIssueComment: true },
+        requestedByActorType: "user", requestedByActorId: "operator",
+      });
+      expect(run?.status ?? null).toBe(expected);
+      await heartbeat.resumeQueuedRuns();
+      const runs = await db.select({ id: heartbeatRuns.id, status: heartbeatRuns.status, startedAt: heartbeatRuns.startedAt }).from(heartbeatRuns);
+      expect(runs.map(({ status, startedAt }) => ({ status, startedAt }))).toEqual(expected ? [{ status: "queued", startedAt: null }] : []);
+      if (!expected) return;
+      // Back on the main host the same queued run starts.
+      const main = heartbeatService(db, { runtimeEnv: {} });
+      await main.resumeQueuedRuns();
+      await vi.waitFor(async () => {
+        const [row] = await db.select({ status: heartbeatRuns.status }).from(heartbeatRuns).where(eq(heartbeatRuns.id, runs[0]!.id));
+        expect(row?.status).toBe("succeeded");
+      }, { timeout: 30_000, interval: 100 });
+    } finally {
+      if (saved === undefined) delete process.env.AUTOMAX_HOLD_WAKES; else process.env.AUTOMAX_HOLD_WAKES = saved;
+    }
+  }, 60_000);
 
   it("does not replay copied queued runs or timer wakes while worktree scheduling is suppressed", async () => {
     const { companyId, agentId, issueId } = await insertAgentAndIssue();

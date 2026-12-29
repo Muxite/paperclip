@@ -3237,7 +3237,9 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
     // run and no path until a person noticed.
     if (
       schedulingSuppression.suppressed &&
-      schedulingSuppression.reason !== "task_drain"
+      schedulingSuppression.reason !== "task_drain" &&
+      // automax patch (AUT-1028): a standby copy keeps the wake queued for the main host (automax docs/STANDBY.md)
+      !(schedulingSuppression.reason === "worktree_instance" && process.env.AUTOMAX_HOLD_WAKES === "1")
     ) {
       await writeSkippedHeartbeatRequest("heartbeat.scheduling_suppressed", {
         reason: schedulingSuppression.reason,
