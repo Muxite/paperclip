@@ -11,7 +11,9 @@
 # ~/projects/automax/scripts/capped with nice -n 10 and --maxWorkers=1 (AUTOMAX_TEST_WORKERS), and a batch waits until
 # `available` RAM is at least AUTOMAX_TEST_MIN_FREE_GIB (default 8).
 #
-# Usage: scripts/automax-test.sh [--quick] [--list] [--batch N] [--cap GiB] [--base TAG] [--from N]
+# Usage: scripts/automax-test.sh [--gate] [--quick] [--list] [--batch N] [--cap GiB] [--base TAG] [--from N]
+#   --gate    the short set that decides whether a build may go live (scripts/automax-gate-tests.txt, ~5 min); the full
+#             run is the nightly job, alone on the host (deploy/systemd/automax-paperclip-fulltest.*)
 #   --quick   only changed tests + tests next to changed files (skip the importer sweep)
 #   --list    print the selected files with the reason and exit
 #   --from N  start at batch N (resume after a failure)
@@ -51,9 +53,10 @@ while :; do
   d=$(dirname "$d")
 done
 
-batch=8 cap=5 quick=0 list=0 base="" from=1
+batch=8 cap=5 gate=0 quick=0 list=0 base="" from=1
 while [ $# -gt 0 ]; do
   case "$1" in
+    --gate) gate=1 ;;
     --quick) quick=1 ;;
     --list) list=1 ;;
     --batch) batch=$2; shift ;;
@@ -91,12 +94,17 @@ done < <(git diff --numstat "$base")
 
 # --- test selection -----------------------------------------------------------------------------
 selector=(node scripts/automax-test-select.mjs)
+if [ "$gate" = 1 ]; then
+  mapfile -t files < <(grep -vE '^\s*(#|$)' scripts/automax-gate-tests.txt | while read -r f; do [ -f "$f" ] && echo "$f" || echo "gate list names a missing file: $f" >&2; done)
+  [ "$(grep -cvE '^\s*(#|$)' scripts/automax-gate-tests.txt)" -eq "${#files[@]}" ] || { echo "gate list is stale; fix scripts/automax-gate-tests.txt" >&2; exit 2; }
+else
 mapfile -t files < <(
   {
     echo "$changed" | "${selector[@]}" $([ "$quick" = 1 ] && echo --no-importers)
     find ui/src/automax -name "*.test.ts" -o -name "*.test.tsx" 2>/dev/null
   } | sort -u
 )
+fi
 if [ "$list" = 1 ]; then echo "$changed" | "${selector[@]}" --why $([ "$quick" = 1 ] && echo --no-importers); exit 0; fi
 # Group by vitest project (nearest dir with a vitest.config.*): each batch runs from its project root, so the
 # CLI's longer timeouts win over the project config (root-level flags do not reach projects). Under RAM
@@ -159,4 +167,5 @@ if [ "$ran_ok" -eq 0 ] || [ "$ran_ok" -ne "$expected" ]; then
   echo "only $ran_ok of $expected batches ran green; refusing to report green" >&2
   exit 1
 fi
+[ "$gate" = 1 ] && echo "automax gate passed: $ran_ok/$batches batches green, $n files" && exit 0
 echo "all automax regression tests passed: $ran_ok/$batches batches green, $n files"
