@@ -13,6 +13,10 @@ import { errorHandler } from "../middleware/index.js";
 import { approvalRoutes } from "../routes/approvals.js";
 import { issueRoutes } from "../routes/issues.js";
 import { accessRoutes } from "../routes/access.js";
+import { decisionRoutes } from "../routes/decisions.js";
+import { secretRoutes } from "../routes/secrets.js";
+import { mcpSkillsRoutes } from "../routes/mcp-skills.js";
+import { toolGatewayRoutes } from "../routes/tool-gateway.js";
 import { callerRules, heldBackFromOwner, OWNER_DECISION_PATHS, ownerAskGuard } from "./caller-rules.js";
 
 const saved = process.env.AUTOMAX_CALLER_RULES;
@@ -45,7 +49,8 @@ describe("only a browser speaks for the owner (AUT-952)", () => {
       next();
     });
     server.use("/api", issueRoutes(db, {} as any), approvalRoutes(db),
-      accessRoutes(db, { deploymentMode: "authenticated", deploymentExposure: "private", bindHost: "127.0.0.1", allowedHostnames: [] }));
+      accessRoutes(db, { deploymentMode: "authenticated", deploymentExposure: "private", bindHost: "127.0.0.1", allowedHostnames: [] }),
+      decisionRoutes(db, {} as any), secretRoutes(db), mcpSkillsRoutes(db, {} as any), toolGatewayRoutes(db, {} as any));
     server.use(errorHandler);
     return server;
   }
@@ -116,6 +121,21 @@ describe("only a browser speaks for the owner (AUT-952)", () => {
       expect([path, key.status, key.body?.code ?? key.body?.error?.code]).toEqual([path, 403, "owner_browser_only"]);
       const browser = await request(as("session")).post(`/api${path}`).send({});
       expect([path, browser.status === 403 && browser.body?.code === "owner_browser_only"]).toEqual([path, false]);
+    }
+  }, 60_000);
+
+  it("a key is refused on decide, dismiss and the other approve routes; the browser gets past the guard", async () => {
+    const zero = "00000000-0000-4000-8000-000000000000";
+    const paths = [`/decisions/${zero}/decide`, `/decisions/${zero}/dismiss`, `/companies/${companyId}/secret-proposals/${zero}/approve`,
+      `/companies/${companyId}/secret-proposals/${zero}/reject`, `/tool-gateway/action-requests/${zero}/approve`,
+      `/companies/${companyId}/mcp-skills/${zero}/approve`];
+    for (const path of paths) {
+      for (const source of ["board_key", "mcp_oauth"]) {
+        const key = await request(as(source)).post(`/api${path}`).send({});
+        expect([path, source, key.status, key.body?.details?.code]).toEqual([path, source, 403, "owner_browser_only"]);
+      }
+      const browser = await request(as("session")).post(`/api${path}`).send({});
+      expect([path, browser.body?.details?.code === "owner_browser_only"]).toEqual([path, false]);
     }
   }, 60_000);
 
