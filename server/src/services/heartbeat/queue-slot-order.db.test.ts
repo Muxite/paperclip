@@ -12,7 +12,7 @@ const support = external ? { supported: true, reason: undefined } : await getEmb
 if (!support.supported) console.warn(`Skipping queue slot-order database tests: ${support.reason}`);
 
 const HOUR = 60 * 60_000;
-const saved = { cap: process.env.AUTOMAX_MAX_LOCAL_RUNS, host: process.env.AUTOMAX_HOST, reserved: process.env.AUTOMAX_RESERVED_LOCAL_RUNS };
+const saved = { cap: process.env.AUTOMAX_MAX_LOCAL_RUNS, host: process.env.AUTOMAX_HOST, reserved: process.env.AUTOMAX_RESERVED_LOCAL_RUNS, mem: process.env.AUTOMAX_MEM_ADMISSION };
 
 describe.skipIf(!support.supported)("heartbeat queue: host slot offered in urgency order (AUT-755)", () => {
   let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | undefined;
@@ -31,12 +31,13 @@ describe.skipIf(!support.supported)("heartbeat queue: host slot offered in urgen
   beforeEach(async () => {
     await db.execute(sql`truncate table companies restart identity cascade`);
     process.env.AUTOMAX_HOST = "jifan";
+    process.env.AUTOMAX_MEM_ADMISSION = "0"; // fixed cap (AUT-1497)
     process.env.AUTOMAX_RESERVED_LOCAL_RUNS = "0"; // these cases are the plain cap; the reserved slot has its own rules
   });
 
   afterEach(() => {
     for (const [key, value] of [["AUTOMAX_MAX_LOCAL_RUNS", saved.cap], ["AUTOMAX_HOST", saved.host],
-      ["AUTOMAX_RESERVED_LOCAL_RUNS", saved.reserved]] as const) {
+      ["AUTOMAX_RESERVED_LOCAL_RUNS", saved.reserved], ["AUTOMAX_MEM_ADMISSION", saved.mem]] as const) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
   });
