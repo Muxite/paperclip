@@ -20,6 +20,7 @@ export type HookRule = {
   on: HookMatch[];
   run: string[]; // argv, never a shell line
   minIntervalSec?: number; // earliest next start after the last one began (default 20)
+  followUpSec?: number; // one more start this long after an event-caused start, for a program that waits out a quiet time itself
 };
 
 const inList = (list: string[] | undefined, v: unknown) => !list || (typeof v === "string" && list.includes(v));
@@ -56,13 +57,14 @@ export function createHookRunner(opts: { spawner?: Spawner; now?: () => number; 
   const states = new Map<string, State>();
   const counts = new Map<string, number>();
 
-  function fire(rule: HookRule, st: State) {
+  function fire(rule: HookRule, st: State, followUp = false) {
     st.running = true; st.pending = false; st.lastStart = now(); st.timer = null;
     counts.set(rule.name, (counts.get(rule.name) ?? 0) + 1);
     void spawner(rule.run).then(code => {
       if (code !== 0) logger.warn({ hook: rule.name, code }, "board hook program failed; the floor timer covers it");
     }).catch(() => {}).finally(() => {
       st.running = false;
+      if (rule.followUpSec && !followUp) setT(() => { if (st.running) st.pending = true; else fire(rule, st, true); }, rule.followUpSec * 1000);
       if (st.pending) schedule(rule, st);
     });
   }

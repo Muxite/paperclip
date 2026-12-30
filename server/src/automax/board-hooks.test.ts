@@ -96,6 +96,17 @@ describe("runner", () => {
     h.tick(20); h.timers[0]!();
     expect(h.started).toHaveLength(2);
   });
+  it("starts once more after the follow-up time, and only once", async () => {
+    const h = harness();
+    const r2: HookRule = { ...rule, followUpSec: 190 };
+    h.runner.dispatch([r2], runEnded);
+    await h.finish();
+    expect(h.timers).toHaveLength(1);
+    h.timers[0]!();
+    expect(h.started).toHaveLength(2);
+    await h.finish();
+    expect(h.timers).toHaveLength(1);
+  });
   it("survives a failing program", async () => {
     const r = createHookRunner({ spawner: () => Promise.reject(new Error("boom")), now: () => 1 });
     expect(() => r.dispatch([rule], runEnded)).not.toThrow();
