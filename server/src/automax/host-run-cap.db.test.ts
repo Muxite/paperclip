@@ -1,14 +1,17 @@
 // automax: the host-wide cap on local agent runs (AUTOMAX_MAX_LOCAL_RUNS), through the real slot admission.
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { agents, heartbeatRuns } from "@paperclipai/db";
 import { AgentRunSlotsFull, assertAgentRunSlotFree } from "../services/heartbeat/run-slot-admission.js";
-import { automaxLocalHost, automaxMaxLocalRuns, automaxReservedLocalRuns } from "./host-run-cap.js";
+import { automaxLocalHost, automaxMaxLocalRuns, automaxReservedLocalRuns, setMemAvailReader } from "./host-run-cap.js";
 import { describeIssueRecovery, issueRecoveryFixture } from "../__tests__/issue-recovery.test-fixture.js";
 
 describeIssueRecovery("automax host run cap", () => {
   const state = issueRecoveryFixture();
-  const saved = { cap: process.env.AUTOMAX_MAX_LOCAL_RUNS, host: process.env.AUTOMAX_HOST, reserved: process.env.AUTOMAX_RESERVED_LOCAL_RUNS };
+  const saved = { cap: process.env.AUTOMAX_MAX_LOCAL_RUNS, host: process.env.AUTOMAX_HOST, reserved: process.env.AUTOMAX_RESERVED_LOCAL_RUNS, mem: process.env.AUTOMAX_MEM_ADMISSION };
+  beforeEach(() => { process.env.AUTOMAX_MEM_ADMISSION = "0"; }); // the fixed cap; memory admission has its own case below
   afterEach(() => {
+    setMemAvailReader(null);
+    if (saved.mem === undefined) delete process.env.AUTOMAX_MEM_ADMISSION; else process.env.AUTOMAX_MEM_ADMISSION = saved.mem;
     for (const [k, v] of [["AUTOMAX_MAX_LOCAL_RUNS", saved.cap], ["AUTOMAX_HOST", saved.host], ["AUTOMAX_RESERVED_LOCAL_RUNS", saved.reserved]] as const)
       if (v === undefined) delete process.env[k]; else process.env[k] = v;
   });
@@ -122,5 +125,39 @@ describeIssueRecovery("automax host run cap", () => {
     const [retry] = await state.db.insert(heartbeatRuns).values({ companyId, agentId: maker, status: "queued",
       invocationSource: "automation", retryOfRunId: old.id, contextSnapshot: {} }).returning();
     await expect(assertAgentRunSlotFree(state.db, retry!)).resolves.toBeUndefined();
+  }, 600_000);
+
+  it("above the floor, free memory admits more up to the ceiling (AUT-1497)", async () => {
+    const { companyId } = await state.fixture();
+    process.env.AUTOMAX_HOST = "jifan";
+    process.env.AUTOMAX_RESERVED_LOCAL_RUNS = "0";
+    process.env.AUTOMAX_MAX_LOCAL_RUNS = "2";
+    process.env.AUTOMAX_MEM_ADMISSION = "1";
+    process.env.AUTOMAX_MAX_LOCAL_RUNS_CEILING = "3";
+    const a = await agent(companyId, "a", "claude_local");
+    await run(companyId, a, "running"); await run(companyId, a, "running");
+    const claiming = await run(companyId, a, "queued");
+    setMemAvailReader(() => 5);   // 5 - 10 headroom: short, held at the floor
+    await expect(assertAgentRunSlotFree(state.db, claiming)).rejects.toBeInstanceOf(AgentRunSlotsFull);
+    setMemAvailReader(() => 20);  // covers 3 + 10
+    await expect(assertAgentRunSlotFree(state.db, claiming)).resolves.toBeUndefined();
+    await run(companyId, a, "running");
+    await expect(assertAgentRunSlotFree(state.db, claiming)).rejects.toBeInstanceOf(AgentRunSlotsFull); // ceiling 3
+    delete process.env.AUTOMAX_MAX_LOCAL_RUNS_CEILING;
+  }, 600_000);
+
+  it("above the floor the reserved slot stays at the floor: default reservation, 5 long running, 36 GiB, a 6th long run starts (AUT-1497)", async () => {
+    const { companyId } = await state.fixture();
+    process.env.AUTOMAX_HOST = "jifan";
+    delete process.env.AUTOMAX_RESERVED_LOCAL_RUNS;
+    process.env.AUTOMAX_MAX_LOCAL_RUNS = "5";
+    process.env.AUTOMAX_MEM_ADMISSION = "1";
+    const a = await agent(companyId, "a", "claude_local");
+    for (let i = 0; i < 5; i++) await run(companyId, await agent(companyId, `r${i}`, "claude_local"), "running");
+    const claiming = await run(companyId, a, "queued");
+    setMemAvailReader(() => 36);
+    await expect(assertAgentRunSlotFree(state.db, claiming)).resolves.toBeUndefined();
+    setMemAvailReader(() => 5); // no memory: back to the floor, the 5 long runs hold it
+    await expect(assertAgentRunSlotFree(state.db, claiming)).rejects.toBeInstanceOf(AgentRunSlotsFull);
   }, 600_000);
 });
