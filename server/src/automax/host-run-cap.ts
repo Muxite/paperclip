@@ -8,6 +8,7 @@
 import { agents, heartbeatRuns } from "@paperclipai/db";
 import { and, eq, inArray, notInArray, sql, type SQL } from "drizzle-orm";
 import os from "node:os";
+import { readFileSync } from "node:fs";
 
 export const AUTOMAX_LOCAL_PROCESS_ADAPTERS = [
   "claude_local", "codex_local", "agy_local", "gemini_local", "cursor_local", "opencode_local", "pi_local",
@@ -29,6 +30,41 @@ export function automaxReservedLocalRuns(limit: number, env: NodeJS.ProcessEnv =
   return Math.min(want, Math.max(0, limit - 1));
 }
 
+// automax (AUT-1497): the five is the floor. Above it a run starts only while free memory covers its reservation plus a
+// headroom, up to a ceiling. AUTOMAX_MEM_ADMISSION=0 reverts to the fixed cap. The GPU/local-model memory is already out of
+// MemAvailable, so it needs no rule of its own here.
+export const AUTOMAX_RESERVATION_GIB: Record<string, number> = { claude_local: 3, codex_local: 2, agy_local: 2 };
+export const AUTOMAX_DEFAULT_RESERVATION_GIB = 3;
+
+export function automaxMemAdmission(env: NodeJS.ProcessEnv = process.env): { on: boolean; ceiling: number; headroomGiB: number } {
+  const num = (k: string, d: number) => { const n = Number.parseFloat(env[k] ?? ""); return Number.isFinite(n) && n >= 0 ? n : d; };
+  return { on: (env.AUTOMAX_MEM_ADMISSION ?? "1") !== "0", ceiling: Math.floor(num("AUTOMAX_MAX_LOCAL_RUNS_CEILING", 10)),
+    headroomGiB: num("AUTOMAX_MEM_HEADROOM_GIB", 10) };
+}
+
+export function automaxReservationGiB(adapterType: string | null | undefined, env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number.parseFloat(env.AUTOMAX_RUN_RESERVATION_GIB ?? "");
+  return Number.isFinite(n) && n > 0 ? n : (AUTOMAX_RESERVATION_GIB[adapterType ?? ""] ?? AUTOMAX_DEFAULT_RESERVATION_GIB);
+}
+
+function readMemAvailGiB(): number | null {
+  try { const m = /^MemAvailable:\s+(\d+) kB/m.exec(readFileSync("/proc/meminfo", "utf8")); return m ? Number(m[1]) / 2 ** 20 : null; }
+  catch { return null; }
+}
+let memReader: () => number | null = readMemAvailGiB;
+/** Tests only: replace the free-memory reading. */
+export function setMemAvailReader(f: (() => number | null) | null) { memReader = f ?? readMemAvailGiB; }
+
+/** The cap for a claim now: the floor while fewer than `floor` run; above it, one more than are running while the
+ * free memory covers the claimer's reservation plus headroom and the ceiling is not reached; else the running count (full). */
+export function automaxEffectiveLimit(floor: number, running: number, reservationGiB: number, env: NodeJS.ProcessEnv = process.env): number {
+  const m = automaxMemAdmission(env);
+  if (!m.on || running < floor || m.ceiling <= floor) return floor;
+  const avail = memReader();
+  if (avail === null) return floor;           // unreadable memory: stay at the floor
+  return running < m.ceiling && avail - m.headroomGiB >= reservationGiB ? running + 1 : Math.min(running, m.ceiling);
+}
+
 export function automaxLocalHost(env: NodeJS.ProcessEnv = process.env): string {
   return (env.AUTOMAX_HOST || os.hostname()).split(".")[0].toLowerCase();
 }
@@ -45,10 +81,10 @@ type Tx = { select: (...args: any[]) => any };
  * passes its own "slots full" error so the queue treats a full host exactly like a full agent (run stays queued). */
 export async function assertAutomaxHostRunSlotFree(tx: Tx, run: { agentId: string }, replacedRunIds: string[],
   full: (running: number, limit: number) => Error, env: NodeJS.ProcessEnv = process.env): Promise<void> {
-  const limit = automaxMaxLocalRuns(env);
-  if (!limit) return;
+  const floor = automaxMaxLocalRuns(env);
+  if (!floor) return;
   const host = automaxLocalHost(env);
-  const [mine] = await tx.select({ local: runsOnThisHostSql(host), role: agents.role }).from(agents).where(eq(agents.id, run.agentId));
+  const [mine] = await tx.select({ local: runsOnThisHostSql(host), role: agents.role, adapterType: agents.adapterType }).from(agents).where(eq(agents.id, run.agentId));
   if (!mine?.local) return;
   const runningHere = (extra?: SQL) => tx.select({ count: sql<number>`count(*)::int` }).from(heartbeatRuns)
     .innerJoin(agents, eq(agents.id, heartbeatRuns.agentId))
@@ -56,6 +92,7 @@ export async function assertAutomaxHostRunSlotFree(tx: Tx, run: { agentId: strin
       replacedRunIds.length ? notInArray(heartbeatRuns.id, replacedRunIds) : undefined, extra));
   const [row] = await runningHere();
   const running = Number(row?.count ?? 0);
+  const limit = automaxEffectiveLimit(floor, running, automaxReservationGiB(mine.adapterType, env), env);
   if (running >= limit) throw full(running, limit);
   // automax patch (AUT-712): a long job may not take the reserved slot, so a lead's short dispatch run always gets through.
   if (AUTOMAX_SHORT_RUN_ROLES.includes(mine.role)) return;
@@ -73,8 +110,8 @@ export type HostSlotState = "open" | "leads-only" | "full";
 
 /** The host's slots as a claim would find them (AUT-1235): the same counts as {@link assertAutomaxHostRunSlotFree}, without a claiming run. */
 export async function automaxHostSlotState(tx: Tx, env: NodeJS.ProcessEnv = process.env): Promise<HostSlotState> {
-  const limit = automaxMaxLocalRuns(env);
-  if (!limit) return "open";
+  const floor = automaxMaxLocalRuns(env);
+  if (!floor) return "open";
   const host = automaxLocalHost(env);
   const count = async (extra?: SQL) => {
     const [row] = await tx.select({ count: sql<number>`count(*)::int` }).from(heartbeatRuns)
@@ -82,7 +119,9 @@ export async function automaxHostSlotState(tx: Tx, env: NodeJS.ProcessEnv = proc
       .where(and(eq(heartbeatRuns.status, "running"), runsOnThisHostSql(host), extra));
     return Number(row?.count ?? 0);
   };
-  if (await count() >= limit) return "full";
+  const running = await count();
+  const limit = automaxEffectiveLimit(floor, running, automaxReservationGiB(null, env), env); // AUT-1497: offers use the default reservation
+  if (running >= limit) return "full";
   const reserved = automaxReservedLocalRuns(limit, env);
   if (reserved === 0) return "open";
   return await count(notInArray(agents.role, [...AUTOMAX_SHORT_RUN_ROLES])) >= limit - reserved ? "leads-only" : "open";
