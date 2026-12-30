@@ -1,6 +1,8 @@
 // automax (AUT-952, step 2 of docs/FRONT_DOOR.md "three kinds of caller"). Two accounts with no password: `automax-host`
 // (timers and services) and `automax-chat` (chat sessions and anything that names no file). One check in front of the
 // write routes asks the table below. Modes are those of AUTOMAX_CALLER_RULES (caller-rules.ts): `watch` only logs.
+import os from "node:os";
+import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import { agents, issues } from "@paperclipai/db";
@@ -24,6 +26,27 @@ export function callerKind(actor: Actor): Kind {
   if (actor.userEmail === CHAT_EMAIL) return "chat";
   if (actor.userEmail === HOST_EMAIL) return "host";
   return "owner";
+}
+
+/** Where automax's agent sync writes each agent's rendered role text. */
+export function hostInstructionsDir(): string {
+  return path.resolve(process.env.AUTOMAX_INSTRUCTIONS_DIR || path.join(os.homedir(), ".local/share/automax/instructions"));
+}
+
+/** Upstream lets only an instance admin point an agent at a text file outside Paperclip's own folder, because the path could name any
+ * file on the host. The host key may do it for the one folder the sync writes, so it needs no admin role (AUT-952). */
+export function hostMayUseInstructions(actor: Actor, adapterConfig: unknown): boolean {
+  if (callerKind(actor) !== "host" || !adapterConfig || typeof adapterConfig !== "object") return false;
+  const c = adapterConfig as Record<string, unknown>;
+  const text = (key: string) => (typeof c[key] === "string" ? (c[key] as string).trim() : "");
+  const root = text("instructionsRootPath");
+  const named = ["instructionsFilePath", "agentsMdPath", "instructionsRootPath"].map(text).filter(Boolean);
+  if (root && text("instructionsEntryFile")) named.push(path.resolve(root, text("instructionsEntryFile")));
+  const dir = hostInstructionsDir();
+  return named.length > 0 && named.every((p) => {
+    const full = path.resolve(p);
+    return path.isAbsolute(p) && (full === dir || full.startsWith(dir + path.sep));
+  });
 }
 
 const seg = "[^/]+";

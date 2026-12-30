@@ -3,7 +3,7 @@ import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { errorHandler } from "../middleware/index.js";
-import { CHAT_EMAIL, HOST_EMAIL, callerKind, callerKindGuard } from "./caller-kinds.js";
+import { CHAT_EMAIL, HOST_EMAIL, callerKind, callerKindGuard, hostInstructionsDir, hostMayUseInstructions } from "./caller-kinds.js";
 
 const saved = process.env.AUTOMAX_CALLER_RULES;
 let seen: any;
@@ -82,5 +82,20 @@ describe("three kinds of caller (AUT-952 step 2)", () => {
 
   it("GET is never held back", async () => {
     expect((await request(as(CHAT_EMAIL)).get("/api/issues/i1")).status).toBe(200);
+  });
+
+  it("lets the host key name an agent's text only inside the folder the sync writes", () => {
+    const host = { type: "board", source: "board_key", userEmail: HOST_EMAIL };
+    const dir = hostInstructionsDir();
+    const file = { instructionsFilePath: `${dir}/automax-vision.md` };
+    expect(hostMayUseInstructions(host, file)).toBe(true);
+    expect(hostMayUseInstructions(host, { ...file, instructionsRootPath: dir, instructionsEntryFile: "automax-vision.md" })).toBe(true);
+    for (const bad of [
+      {}, null, { instructionsFilePath: "/etc/passwd" }, { instructionsFilePath: `${dir}/../paperclip-host.env` },
+      { instructionsFilePath: `${dir}-other/a.md` }, { instructionsFilePath: "a.md" }, { ...file, agentsMdPath: "/etc/passwd" },
+      { ...file, instructionsRootPath: "/etc" }, { ...file, instructionsRootPath: dir, instructionsEntryFile: "../../x" },
+    ]) expect(hostMayUseInstructions(host, bad)).toBe(false);
+    for (const userEmail of [CHAT_EMAIL, "o@x"]) expect(hostMayUseInstructions({ ...host, userEmail }, file)).toBe(false);
+    expect(hostMayUseInstructions({ ...host, type: "agent" }, file)).toBe(false);
   });
 });
