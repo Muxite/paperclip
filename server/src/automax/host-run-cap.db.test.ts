@@ -145,4 +145,19 @@ describeIssueRecovery("automax host run cap", () => {
     await expect(assertAgentRunSlotFree(state.db, claiming)).rejects.toBeInstanceOf(AgentRunSlotsFull); // ceiling 3
     delete process.env.AUTOMAX_MAX_LOCAL_RUNS_CEILING;
   }, 600_000);
+
+  it("above the floor the reserved slot stays at the floor: default reservation, 5 long running, 36 GiB, a 6th long run starts (AUT-1497)", async () => {
+    const { companyId } = await state.fixture();
+    process.env.AUTOMAX_HOST = "jifan";
+    delete process.env.AUTOMAX_RESERVED_LOCAL_RUNS;
+    process.env.AUTOMAX_MAX_LOCAL_RUNS = "5";
+    process.env.AUTOMAX_MEM_ADMISSION = "1";
+    const a = await agent(companyId, "a", "claude_local");
+    for (let i = 0; i < 5; i++) await run(companyId, await agent(companyId, `r${i}`, "claude_local"), "running");
+    const claiming = await run(companyId, a, "queued");
+    setMemAvailReader(() => 36);
+    await expect(assertAgentRunSlotFree(state.db, claiming)).resolves.toBeUndefined();
+    setMemAvailReader(() => 5); // no memory: back to the floor, the 5 long runs hold it
+    await expect(assertAgentRunSlotFree(state.db, claiming)).rejects.toBeInstanceOf(AgentRunSlotsFull);
+  }, 600_000);
 });

@@ -77,6 +77,11 @@ export function runsOnThisHostSql(host: string): SQL<boolean> {
 
 type Tx = { select: (...args: any[]) => any };
 
+/** How many long runs may run at once. Above the floor the memory ceiling raised the limit for everyone: the reserved slot stays counted against the floor, so it does not move up with the limit (AUT-1497). */
+export function automaxLongCap(floor: number, limit: number, env: NodeJS.ProcessEnv = process.env): number {
+  return limit > floor ? limit : limit - automaxReservedLocalRuns(limit, env);
+}
+
 /** Throws full(running, limit) when the claiming run would execute here and the host is at its cap. The caller
  * passes its own "slots full" error so the queue treats a full host exactly like a full agent (run stays queued). */
 export async function assertAutomaxHostRunSlotFree(tx: Tx, run: { agentId: string }, replacedRunIds: string[],
@@ -96,13 +101,13 @@ export async function assertAutomaxHostRunSlotFree(tx: Tx, run: { agentId: strin
   if (running >= limit) throw full(running, limit);
   // automax patch (AUT-712): a long job may not take the reserved slot, so a lead's short dispatch run always gets through.
   if (AUTOMAX_SHORT_RUN_ROLES.includes(mine.role)) return;
-  const reserved = automaxReservedLocalRuns(limit, env);
-  if (reserved === 0) return;
+  const longCap = automaxLongCap(floor, limit, env);
+  if (longCap >= limit) return;
   // automax (AUT-515, Muk 2026-12-28 "B"): only short lead runs take the reserved slot. An idle agent's long run waits
   // in queue order like any other long run; the AUT-742 idle exception is removed (it let four first runs fill the cap).
   const [longRow] = await runningHere(notInArray(agents.role, [...AUTOMAX_SHORT_RUN_ROLES]));
   const long = Number(longRow?.count ?? 0);
-  if (long >= limit - reserved) throw full(long, limit - reserved);
+  if (long >= longCap) throw full(long, longCap);
 }
 
 /** What a round of slot offers may do now: `full` nothing starts; `leads-only` only a lead's short run does (the shared slots are taken). */
@@ -122,9 +127,9 @@ export async function automaxHostSlotState(tx: Tx, env: NodeJS.ProcessEnv = proc
   const running = await count();
   const limit = automaxEffectiveLimit(floor, running, automaxReservationGiB(null, env), env); // AUT-1497: offers use the default reservation
   if (running >= limit) return "full";
-  const reserved = automaxReservedLocalRuns(limit, env);
-  if (reserved === 0) return "open";
-  return await count(notInArray(agents.role, [...AUTOMAX_SHORT_RUN_ROLES])) >= limit - reserved ? "leads-only" : "open";
+  const longCap = automaxLongCap(floor, limit, env);
+  if (longCap >= limit) return "open";
+  return await count(notInArray(agents.role, [...AUTOMAX_SHORT_RUN_ROLES])) >= longCap ? "leads-only" : "open";
 }
 
 /** Agents whose runs are short dispatch runs: the only ones that may take the reserved slot. */
