@@ -1,5 +1,6 @@
 import { tailscaleNetworks } from "./services/connectors/tailscale/network.js";
 import { applyDeferredMuseClosesOnce } from "./automax/muse-release.js";
+import { startBoardHooks } from "./automax/board-hooks.js"; // automax patch (AUT-1512)
 import type { IdleDeadlineOwners } from "./services/idle-deadline-types.js";
 import { closeProcessRunAdmission, isProcessRunAdmissionClosed } from "./services/heartbeat/run-admission.js";
 import { registerReattachPhaseWork } from "./services/heartbeat/reattach-phase.js";
@@ -1329,6 +1330,7 @@ async function startServerWithDatabaseTeardown(
     }).catch((err: unknown) => { logger.warn({ err }, "deferred Muse task close sweep failed"); });
   }, 30_000);
   museCloseSweep.unref();
+  startBoardHooks(); // automax patch (AUT-1512): board events start named programs
   const heartbeatSchedulerInFlight = new Set<Promise<void>>();
   const trackHeartbeatSchedulerWork = (work: Promise<unknown>) => {
     const finishIdleWork = beginIdleTrackedWork();
