@@ -1,4 +1,5 @@
 import type { AgentAppearance, CharacterPaletteId } from "@paperclipai/shared";
+import { AUTOMAX_COLORS } from "@paperclipai/shared/automax-appearance";
 import { CAP_V1_COLORS } from "@paperclipai/shared/cliplab/palette-tokens";
 import type { Definition } from "@paperclipai/shared/cliplab/model";
 
@@ -71,6 +72,6 @@ export function sequenceLeadIn(definition: Definition, animationId: string): num
  */
 export function colorOnboardingDefinition(definition: Definition, appearance: AgentAppearance, muted: boolean): Definition {
   const palette: CharacterPaletteId = muted ? "muted-dream" : appearance.paletteId;
-  const colors = CAP_V1_COLORS[palette];
+  const colors = (CAP_V1_COLORS as Record<string, { a: string; b: string }>)[palette] ?? AUTOMAX_COLORS[palette as keyof typeof AUTOMAX_COLORS]; // automax patch: palettes added past upstream's 17 aren't in the generated CAP_V1_COLORS
   return { ...definition, character: { ...definition.character, color: colors.a, color2: colors.b } };
 }
