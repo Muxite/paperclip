@@ -2656,9 +2656,13 @@ export function agentRoutes(
     agent: Parameters<typeof agentInstructionsBundleMode>[0],
   ) {
     if (agentInstructionsBundleMode(agent) === "external") {
-      if (hostMayUseInstructions(req.actor, agent.adapterConfig)) return; // automax patch (AUT-952)
       assertInstanceAdmin(req);
     }
+  }
+
+  // automax patch (AUT-952): only for making and updating an agent, the two calls of the agent sync. Every other route keeps the admin check.
+  function assertInstructionsWriter(req: Request, agent: Parameters<typeof agentInstructionsBundleMode>[0]) {
+    if (!hostMayUseInstructions(req.actor, agent.adapterConfig)) assertExternalInstructionsAdmin(req, agent);
   }
 
   function adapterConfigTouchesInstructionsConfig(adapterConfig: Record<string, unknown>) {
@@ -4928,7 +4932,7 @@ export function agentRoutes(
     assertNoAgentAdapterConfigMutation(req, requestedCreateConfig);
     assertNoAgentLocalAdapterHostCommandMutation(req, createInput.adapterType ?? "process", requestedCreateConfig, await callerUsesAiConnectionPool(req, companyId));
     assertNoAgentProcessAdapterMutation(req, createInput.adapterType ?? "process", Object.keys(requestedCreateConfig).length > 0);
-    assertExternalInstructionsAdmin(req, { id: agentId, companyId, name: createInput.name, adapterConfig: requestedCreateConfig });
+    assertInstructionsWriter(req, { id: agentId, companyId, name: createInput.name, adapterConfig: requestedCreateConfig });
     let configurationWarnings: AgentConfigurationWarning[] = [];
     Object.assign(createInput, await resolveNewAgentRunnerForCompany(db, companyId, { ...createInput, runner: createRunner, setupOnly: Boolean(setupId),
       onConfigurationWarnings: warnings => { configurationWarnings = warnings; } }));
@@ -4956,7 +4960,7 @@ export function agentRoutes(
         rawCreateAdapterConfig,
       ),
     );
-    assertExternalInstructionsAdmin(req, {
+    assertInstructionsWriter(req, {
       id: agentId,
       companyId,
       name: createInput.name,
@@ -5697,7 +5701,7 @@ export function agentRoutes(
       hasOwn(patchData, "adapterConfig");
     assertNoAgentProcessAdapterMutation(req, requestedAdapterType, touchesAdapterConfiguration);
     if (touchesAdapterConfiguration) {
-      assertExternalInstructionsAdmin(req, existing);
+      assertInstructionsWriter(req, existing);
       const existingAdapterConfig = asRecord(existing.adapterConfig) ?? {};
       const changingAdapterType =
         typeof patchData.adapterType === "string" && patchData.adapterType !== existing.adapterType;
@@ -5801,7 +5805,7 @@ export function agentRoutes(
         setupOnly: existing.lifecycleHolds?.includes("setup"),
       });
       patchData.adapterConfig = syncInstructionsBundleConfigFromFilePath(existing, normalizedEffectiveAdapterConfig);
-      assertExternalInstructionsAdmin(req, {
+      assertInstructionsWriter(req, {
         ...existing,
         adapterConfig: patchData.adapterConfig,
       });

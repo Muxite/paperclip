@@ -438,6 +438,38 @@ describe("agent instructions bundle routes", () => {
     expect(mockAgentService.update).not.toHaveBeenCalled();
   });
 
+  it("automax: the host key updates an agent inside the synced folder and gets no other instruction route", async () => {
+    const dir = "/srv/automax/instructions";
+    vi.stubEnv("AUTOMAX_INSTRUCTIONS_DIR", dir);
+    const inside = { instructionsBundleMode: "external", instructionsRootPath: dir, instructionsEntryFile: "a.md", instructionsFilePath: `${dir}/a.md` };
+    mockAgentService.getById.mockResolvedValue({ ...makeAgent(), adapterConfig: inside });
+    mockSyncInstructionsBundleConfigFromFilePath.mockImplementation((_agent, config) => config);
+    const app = await createApp({
+      type: "board", userId: "host", userEmail: "automax-host@automax.invalid", source: "board_key", isInstanceAdmin: false,
+      companyIds: ["company-1"], memberships: [{ companyId: "company-1", status: "active", membershipRole: "admin" }],
+    });
+    const url = "/api/agents/11111111-1111-4111-8111-111111111111";
+    try {
+      const ok = await request(app).patch(url).send({ adapterConfig: inside });
+      expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+      mockAgentService.update.mockClear();
+      for (const refused of [
+        () => request(app).patch(url).send({ adapterConfig: { ...inside, instructionsRootPath: "/etc", instructionsFilePath: "/etc/passwd" } }),
+        () => request(app).patch(`${url}/instructions-bundle`).send({ mode: "external", rootPath: "/etc", entryFile: "passwd" }),
+        () => request(app).patch(`${url}/instructions-path`).send({ path: "/etc/passwd" }),
+        () => request(app).get(`${url}/instructions-bundle/file`).query({ path: "a.md" }),
+        () => request(app).put(`${url}/instructions-bundle/file`).send({ path: "a.md", content: "x" }),
+      ]) {
+        const res = await refused();
+        expect(res.status, JSON.stringify(res.body)).toBe(403);
+      }
+      expect(mockAgentService.update).not.toHaveBeenCalled();
+      expect(mockAgentInstructionsService.updateBundle).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("rejects external instruction roots during both hire and direct creation", async () => {
     const actor = {
       type: "board",
